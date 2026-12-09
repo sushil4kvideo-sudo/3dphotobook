@@ -82,7 +82,7 @@ class MemoryBookRepository(
         starterPhotos.forEach { dao.deletePhoto(it) }
     }
 
-    private suspend fun createCuratedBook(    private suspend fun createCuratedBook(
+    private suspend fun createCuratedBook(
         title: String,
         subtitle: String,
         category: BookCategory,
@@ -112,7 +112,6 @@ class MemoryBookRepository(
     }
 
     /**
-     * Persists newly imported photos    /**
      * Persists newly imported photos and automatically organizes them into BOTH
      * a Year Book (e.g., 2025) and a Location Book (e.g., Jaipur).
      */
@@ -338,7 +337,7 @@ class MemoryBookRepository(
         dao.updateBook(book.copy(updatedAt = System.currentTimeMillis()))
     }
 
-        suspend fun saveLastOpenedSpread(bookId: Long, spreadIndex: Int) {
+    suspend fun saveLastOpenedSpread(bookId: Long, spreadIndex: Int) {
         dao.updateLastOpenedSpread(bookId, spreadIndex.coerceAtLeast(0))
     }
 
@@ -354,8 +353,5 @@ class MemoryBookRepository(
             "mumbai" in lower || "amalfi" in lower || "goa" in lower -> CoverStyle.OCEAN_NAVY
             else -> CoverStyle.entries[kotlin.math.abs(lower.hashCode()) % CoverStyle.entries.size]
         }
-    }
-
-}}.timeInMillis
     }
 }
