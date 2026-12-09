@@ -116,7 +116,7 @@ fun BookReaderScreen(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val controller = remember { ThreeJsBookController() }
+    val controller = remember(context) { ThreeJsBookController(context.applicationContext) }
     var activeSpread by remember(bookWithPages?.book?.id) {
         mutableIntStateOf(bookWithPages?.book?.lastOpenedSpread ?: 0)
     }

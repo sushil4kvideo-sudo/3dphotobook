@@ -1,5 +1,7 @@
 package com.example.audio
 
+import android.content.Context
+import android.media.SoundPool
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
@@ -16,7 +18,30 @@ import kotlin.random.Random
  * Synthesizes realistic, tactile paper-turn rustle, page-lift whisper,
  * and hardcover open/close thud sounds using low-latency AudioTrack PCM audio.
  */
-class BookSoundEngine {
+class BookSoundEngine(context: Context) {
+
+    private val soundPool = SoundPool.Builder()
+        .setMaxStreams(4)
+        .setAudioAttributes(
+            AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_GAME)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .build()
+        )
+        .build()
+
+    @Volatile
+    private var pageFlipLoaded = false
+    private var pageFlipSoundId = 0
+
+    init {
+        soundPool.setOnLoadCompleteListener { _, sampleId, status ->
+            if (sampleId == pageFlipSoundId && status == 0) {
+                pageFlipLoaded = true
+            }
+        }
+        pageFlipSoundId = soundPool.load(context.applicationContext, com.example.R.raw.page_turn, 1)
+    }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -33,9 +58,20 @@ class BookSoundEngine {
         playBufferAsync(liftPcm, volume = 0.45f)
     }
 
+    /** Play the uploaded page-turn recording with SoundPool's low-latency mixer. */
     fun playPageFlip() {
         if (isMuted) return
-        playBufferAsync(flipPcm, volume = 0.78f)
+        if (pageFlipLoaded) {
+            soundPool.play(pageFlipSoundId, 0.82f, 0.82f, 1, 0, 1.0f)
+        } else {
+            // Avoid a silent first flip while Android decodes the bundled MP3.
+            playBufferAsync(flipPcm, volume = 0.78f)
+        }
+    }
+
+    fun release() {
+        pageFlipLoaded = false
+        soundPool.release()
     }
 
     fun playCoverClose() {

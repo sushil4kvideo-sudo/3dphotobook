@@ -1,6 +1,7 @@
 package com.example.ui.reader
 
 import android.annotation.SuppressLint
+import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Handler
@@ -44,9 +45,9 @@ import java.util.concurrent.atomic.AtomicReference
 private const val ASSET_HOST = "appassets.androidplatform.net"
 private const val TAG = "ThreeJsBookWebView"
 
-class ThreeJsBookController {
+class ThreeJsBookController(context: Context) {
     internal var webView: WebView? = null
-    internal val soundEngine = BookSoundEngine()
+    internal val soundEngine = BookSoundEngine(context.applicationContext)
     internal var isEngineReady: Boolean = false
     internal var pendingCloseCallback: (() -> Unit)? = null
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -198,6 +199,7 @@ fun ThreeJsBookWebView(
             }
             controller.webView = null
             controller.isEngineReady = false
+            controller.soundEngine.release()
         }
     }
 
