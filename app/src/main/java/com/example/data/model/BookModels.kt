@@ -67,7 +67,8 @@ enum class PageLayoutType(val displayName: String, val slotCount: Int) {
     TWO_SPLIT("Editorial Duo", 2),
     THREE_COLLAGE("Three-Photo Collage", 3),
     TRAVEL_FEATURE("Travel Feature", 3),
-    GALLERY_GRID("Four-Frame Grid", 4)
+    GALLERY_GRID("Four-Frame Grid", 4),
+    FIVE_COLLAGE("Magazine Mosaic • Five Photos", 5)
 }
 
 @Entity(tableName = "photos")
@@ -98,7 +99,9 @@ data class BookEntity(
     val coverPhotoPath: String? = null,
     val showCoverArtwork: Boolean = true,
     val lastOpenedSpread: Int = 0,
-    val updatedAt: Long = System.currentTimeMillis()
+    val updatedAt: Long = System.currentTimeMillis(),
+    /** 0 = automatic layout rhythm; 1..5 = fixed photos per page. */
+    val defaultPagePhotoCount: Int = 0
 )
 
 @Entity(

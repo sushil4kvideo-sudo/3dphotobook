@@ -1,5 +1,9 @@
 package com.example
 
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -7,6 +11,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -18,7 +23,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,6 +47,18 @@ import com.example.ui.viewmodel.MemoryBookViewModel
 
 private const val ROUTE_BOOKSHELF = "bookshelf"
 private const val ROUTE_READER = "reader/{bookId}"
+
+private fun requiredPhotoPermissions(): Array<String> = when {
+    Build.VERSION.SDK_INT >= 34 -> arrayOf(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED)
+    Build.VERSION.SDK_INT >= 33 -> arrayOf(Manifest.permission.READ_MEDIA_IMAGES)
+    else -> arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+}
+private fun hasPhotoLibraryPermission(context: Context): Boolean = when {
+    Build.VERSION.SDK_INT >= 34 -> ContextCompat.checkSelfPermission(context, Manifest.permission.READ_MEDIA_IMAGES) == PackageManager.PERMISSION_GRANTED ||
+        ContextCompat.checkSelfPermission(context, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED) == PackageManager.PERMISSION_GRANTED
+    Build.VERSION.SDK_INT >= 33 -> ContextCompat.checkSelfPermission(context, Manifest.permission.READ_MEDIA_IMAGES) == PackageManager.PERMISSION_GRANTED
+    else -> ContextCompat.checkSelfPermission(context, Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
+}
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -72,23 +88,6 @@ fun MemoryBookApp(
     var pendingTargetBookIdForPicker by remember { mutableStateOf<Long?>(null) }
     var showCreateBookSheet by remember { mutableStateOf(false) }
     var showCloudSyncSheet by remember { mutableStateOf(false) }
-    var hasAutoOpenedInitialBook by rememberSaveable { mutableStateOf(false) }
-
-    // Open straight into the realistic 3D book once starter pages are ready
-    LaunchedEffect(bookshelfState.books) {
-        if (!hasAutoOpenedInitialBook) {
-            val readyBook = bookshelfState.books.firstOrNull {
-                it.pages.isNotEmpty() && it.book.title.equals("PARIS", ignoreCase = true)
-            } ?: bookshelfState.books.firstOrNull { it.pages.isNotEmpty() }
-            if (readyBook != null && navController.currentDestination?.route == ROUTE_BOOKSHELF) {
-                hasAutoOpenedInitialBook = true
-                navController.navigate("reader/${readyBook.book.id}") {
-                    launchSingleTop = true
-                }
-            }
-        }
-    }
-
     val multiPhotoPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickMultipleVisualMedia(maxItems = 30),
         onResult = { uris ->
@@ -105,6 +104,21 @@ fun MemoryBookApp(
             PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
         )
     }
+
+    val photoPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { result ->
+        if (result.values.any { it } || hasPhotoLibraryPermission(context)) {
+            viewModel.scanAccessibleMediaStore()
+        } else {
+            viewModel.postStatusMessage("Photo access was not granted. Use Import Photos to choose pictures.")
+        }
+    }
+    val ensurePhotoAccessAndScan: () -> Unit = {
+        if (hasPhotoLibraryPermission(context)) viewModel.scanAccessibleMediaStore()
+        else photoPermissionLauncher.launch(requiredPhotoPermissions())
+    }
+    LaunchedEffect(Unit) { ensurePhotoAccessAndScan() }
 
     val rootSnackbarHostState = remember { SnackbarHostState() }
 
@@ -129,7 +143,8 @@ fun MemoryBookApp(
                         navController.navigate("reader/$bookId")
                     },
                     onImportPhotosClick = { launchGalleryPicker(null) },
-                    onScanMediaStoreClick = viewModel::scanAccessibleMediaStore,
+                    onScanMediaStoreClick = ensurePhotoAccessAndScan,
+                    onSetBookPagePhotoCount = viewModel::updateBookPagePhotoCount,
                     onCreateNewBookClick = { showCreateBookSheet = true },
                     onCloudSyncClick = { showCloudSyncSheet = true },
                     onDismissStatus = viewModel::clearStatusMessage
