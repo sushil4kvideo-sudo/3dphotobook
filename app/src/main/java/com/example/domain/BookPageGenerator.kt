@@ -46,8 +46,16 @@ object BookPageGenerator {
         }
         if (pages.size == 1) {
             val p=sorted.first()
-            pages += BookPageEntity(bookId, 1, PageLayoutType.FULL_BLEED, p.locationName,
-                "Quiet moments preserved in print.", dateFormatter.format(Date(p.takenTimestamp)), p.locationName, p.id.toString())
+            pages += BookPageEntity(
+                bookId = bookId,
+                pageIndex = 1,
+                layoutType = PageLayoutType.FULL_BLEED,
+                heading = p.locationName,
+                caption = "Quiet moments preserved in print.",
+                dateLabel = dateFormatter.format(Date(p.takenTimestamp)),
+                locationLabel = p.locationName,
+                photoIdsCsv = p.id.toString()
+            )
         }
         return pages
     }

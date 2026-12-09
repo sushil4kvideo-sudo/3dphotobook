@@ -58,6 +58,7 @@ class MemoryBookRepository(
             .filter { it.originalUri.startsWith("starter://") }
         if (starterPhotos.isEmpty()) return
         val starterIds = starterPhotos.map { it.id }.toSet()
+        val starterPaths = starterPhotos.map { it.storagePath }.toSet()
 
         dao.getAllBooksOnce().forEach { book ->
             val referencedIds = dao.getPagesForBookOnce(book.id)
@@ -76,6 +77,14 @@ class MemoryBookRepository(
                             book.id, book.title, remainingPhotos, book.defaultPagePhotoCount
                         )
                     )
+                    if (book.coverPhotoPath in starterPaths) {
+                        dao.updateBook(
+                            book.copy(
+                                coverPhotoPath = remainingPhotos.firstOrNull()?.storagePath,
+                                updatedAt = System.currentTimeMillis()
+                            )
+                        )
+                    }
                 }
             }
         }
