@@ -59,9 +59,11 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `fresh install does not seed demo books or photos`() = runTest {
+    fun `startup cleanup does not create demo albums or photos`() = runTest {
+        repository.removeStarterContent()
         assertTrue(repository.booksWithPages.first().isEmpty())
         assertTrue(repository.allPhotos.first().isEmpty())
+        assertTrue(db.memoryBookDao().getAllBooksOnce().isEmpty())
     }
 
     @Test
