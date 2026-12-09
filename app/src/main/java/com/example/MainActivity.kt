@@ -13,9 +13,11 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
@@ -32,6 +34,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
@@ -39,6 +42,10 @@ import com.example.auth.safeCurrentUserFlow
 import com.example.auth.safeFirebaseAuth
 import com.example.ui.bookshelf.BookshelfScreen
 import com.example.ui.cloud.CloudSyncSheet
+import com.example.ui.library.AppBottomNavigation
+import com.example.ui.library.GalleryScreen
+import com.example.ui.library.LocationsScreen
+import com.example.ui.library.SettingsScreen
 import com.example.ui.organizer.CreateBookSheet
 import com.example.ui.organizer.PhotoOrganizerSheet
 import com.example.ui.reader.BookReaderScreen
@@ -47,6 +54,9 @@ import com.example.ui.viewmodel.MemoryBookViewModel
 
 private const val ROUTE_BOOKSHELF = "bookshelf"
 private const val ROUTE_READER = "reader/{bookId}"
+private const val ROUTE_GALLERY = "gallery"
+private const val ROUTE_LOCATIONS = "locations"
+private const val ROUTE_SETTINGS = "settings"
 
 private fun requiredPhotoPermissions(): Array<String> = when {
     Build.VERSION.SDK_INT >= 34 -> arrayOf(
@@ -81,6 +91,8 @@ class MainActivity : ComponentActivity() {
 fun MemoryBookApp(viewModel: MemoryBookViewModel = viewModel()) {
     val context = LocalContext.current
     val navController = rememberNavController()
+    val currentBackStackEntry by navController.currentBackStackEntryAsState()
+    val currentRoute = currentBackStackEntry?.destination?.route ?: ROUTE_BOOKSHELF
     val bookshelfState by viewModel.bookshelfState.collectAsStateWithLifecycle()
     val allPhotos by viewModel.allPhotos.collectAsStateWithLifecycle()
     val initialUser = remember(context) { safeFirebaseAuth(context)?.currentUser }
@@ -88,6 +100,7 @@ fun MemoryBookApp(viewModel: MemoryBookViewModel = viewModel()) {
         .collectAsStateWithLifecycle(initialValue = initialUser)
 
     var pendingTargetBookIdForPicker by remember { mutableStateOf<Long?>(null) }
+    var galleryTargetBookId by remember { mutableStateOf<Long?>(null) }
     var showCreateBookSheet by remember { mutableStateOf(false) }
     var showCloudSyncSheet by remember { mutableStateOf(false) }
 
@@ -126,7 +139,27 @@ fun MemoryBookApp(viewModel: MemoryBookViewModel = viewModel()) {
         }
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    Scaffold(
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        bottomBar = {
+            if (currentRoute in setOf(ROUTE_BOOKSHELF, ROUTE_GALLERY, ROUTE_LOCATIONS, ROUTE_SETTINGS)) {
+                AppBottomNavigation(
+                    selectedRoute = currentRoute,
+                    onNavigate = { route ->
+                        if (route != currentRoute) {
+                            navController.navigate(route) {
+                                popUpTo(ROUTE_BOOKSHELF) { saveState = true }
+                                launchSingleTop = true
+                                restoreState = true
+                            }
+                        }
+                    },
+                    onCreateBook = { showCreateBookSheet = true }
+                )
+            }
+        }
+    ) { scaffoldPadding ->
+      Box(modifier = Modifier.fillMaxSize().padding(scaffoldPadding)) {
         NavHost(navController = navController, startDestination = ROUTE_BOOKSHELF) {
             composable(ROUTE_BOOKSHELF) {
                 BookshelfScreen(
@@ -142,6 +175,35 @@ fun MemoryBookApp(viewModel: MemoryBookViewModel = viewModel()) {
                     onDismissStatus = viewModel::clearStatusMessage
                 )
             }
+            composable(ROUTE_GALLERY) {
+                GalleryScreen(
+                    photos = allPhotos,
+                    targetBookTitle = galleryTargetBookId?.let { id ->
+                        bookshelfState.books.firstOrNull { it.book.id == id }?.book?.title
+                    },
+                    onImportPhotosClick = { launchGalleryPicker(galleryTargetBookId) },
+                    onAddSelected = { photoIds ->
+                        val targetId = galleryTargetBookId
+                        if (targetId != null) {
+                            viewModel.addExistingPhotosToBook(targetId, photoIds)
+                            galleryTargetBookId = null
+                            navController.popBackStack()
+                        } else {
+                            showCreateBookSheet = true
+                        }
+                    }
+                )
+            }
+            composable(ROUTE_LOCATIONS) {
+                LocationsScreen(
+                    books = bookshelfState.books,
+                    photos = allPhotos,
+                    onOpenBook = { bookId -> navController.navigate("reader/" + bookId) }
+                )
+            }
+            composable(ROUTE_SETTINGS) {
+                SettingsScreen(onCloudBackupClick = { showCloudSyncSheet = true })
+            }
             composable(
                 route = ROUTE_READER,
                 arguments = listOf(navArgument("bookId") { type = NavType.LongType })
@@ -153,7 +215,10 @@ fun MemoryBookApp(viewModel: MemoryBookViewModel = viewModel()) {
                     bookWithPages = bookWithPages,
                     isCloudSignedIn = currentUser != null,
                     onSpreadChanged = { viewModel.saveLastSpread(bookId, it) },
-                    onAddPhotosToBook = { launchGalleryPicker(bookId) },
+                    onAddPhotosToBook = {
+                        galleryTargetBookId = bookId
+                        navController.navigate(ROUTE_GALLERY)
+                    },
                     onOpenCloudSync = { showCloudSyncSheet = true },
                     onUpdateCover = { title, subtitle, style, coverPath, showArt ->
                         viewModel.updateBookCustomization(bookId, title, subtitle, style, coverPath, showArt)
@@ -176,6 +241,7 @@ fun MemoryBookApp(viewModel: MemoryBookViewModel = viewModel()) {
             modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding()
                 .padding(top = 64.dp, start = 16.dp, end = 16.dp)
         )
+      }
     }
 
     if (bookshelfState.pendingImportItems.isNotEmpty()) {

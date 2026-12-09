@@ -42,14 +42,15 @@ import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.Collections
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -133,28 +134,13 @@ fun BookshelfScreen(
     }
 
     val shelfRows = remember(uiState.books) {
-        uiState.books.chunked(2)
+        uiState.books.chunked(3)
     }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets.safeDrawing,
         snackbarHost = { SnackbarHost(snackbarHostState) },
-        floatingActionButton = {
-            FloatingActionButton(
-                onClick = onCreateNewBookClick,
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
-                modifier = Modifier
-                    .navigationBarsPadding()
-                    .testTag("create_book_fab")
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Add,
-                    contentDescription = stringResource(R.string.action_new_book)
-                )
-            }
-        }
     ) { innerPadding ->
         Box(
             modifier = Modifier
@@ -183,13 +169,6 @@ fun BookshelfScreen(
                         onImportPhotosClick = onImportPhotosClick,
                         onScanMediaStoreClick = onScanMediaStoreClick,
                         onCloudSyncClick = onCloudSyncClick
-                    )
-                }
-
-                item {
-                    FilterRibbon(
-                        selectedFilter = uiState.selectedFilter,
-                        onSelectFilter = onSelectFilter
                     )
                 }
 
@@ -265,108 +244,47 @@ private fun BookshelfHeader(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 16.dp)
+            .padding(horizontal = 18.dp, vertical = 14.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            Icon(
+                imageVector = Icons.Rounded.AutoStories,
+                contentDescription = null,
+                tint = Color(0xFFE7BF72),
+                modifier = Modifier.size(34.dp)
+            )
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = stringResource(R.string.bookshelf_title),
-                    style = MaterialTheme.typography.displayLarge.copy(fontSize = 32.sp),
+                    text = "3D Memory Book",
+                    style = MaterialTheme.typography.titleLarge.copy(fontSize = 21.sp),
                     color = MaterialTheme.colorScheme.onBackground
                 )
-                Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = "$bookCount handbound volumes • $totalPhotos memories",
-                    style = MaterialTheme.typography.labelMedium,
+                    text = "Your Memories, Beautifully",
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
             if (isImporting) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(28.dp),
-                    strokeWidth = 2.5.dp,
-                    color = MaterialTheme.colorScheme.secondary
-                )
-                Spacer(modifier = Modifier.width(8.dp))
+                CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
             }
-            FilterChip(
-                selected = isCloudSignedIn,
-                onClick = onCloudSyncClick,
-                leadingIcon = {
-                    Icon(
-                        imageVector = if (isCloudSignedIn) Icons.Rounded.CloudDone else Icons.Rounded.CloudUpload,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp)
-                    )
-                },
-                label = {
-                    Text(if (isCloudSignedIn) "Synced" else "Cloud")
-                },
-                colors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                    selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                    selectedLeadingIconColor = MaterialTheme.colorScheme.secondary
-                ),
-                modifier = Modifier.testTag("shelf_cloud_sync_button")
-            )
-        }
-
-        Spacer(modifier = Modifier.height(14.dp))
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Button(
-                onClick = onImportPhotosClick,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.secondary,
-                    contentColor = Color.White
-                ),
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier
-                    .weight(1.3f)
-                    .height(48.dp)
-                    .testTag("import_photos_button")
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.PhotoLibrary,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = stringResource(R.string.action_import_photos),
-                    style = MaterialTheme.typography.titleMedium.copy(fontSize = 14.sp)
-                )
+            IconButton(onClick = onImportPhotosClick) {
+                Icon(Icons.Rounded.Search, contentDescription = "Import photos", tint = MaterialTheme.colorScheme.onBackground)
             }
-
-            OutlinedButton(
-                onClick = onScanMediaStoreClick,
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier
-                    .weight(1f)
-                    .height(48.dp)
-                    .testTag("scan_mediastore_button")
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Collections,
-                    contentDescription = null,
-                    modifier = Modifier.size(17.dp)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = stringResource(R.string.action_scan_mediastore),
-                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+            IconButton(onClick = onScanMediaStoreClick) {
+                Icon(Icons.Rounded.Collections, contentDescription = "Scan device photos", tint = MaterialTheme.colorScheme.onBackground)
             }
         }
+        Text(
+            text = bookCount.toString() + " books  •  " + totalPhotos + " memories",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 42.dp, top = 2.dp)
+        )
     }
 }
 
@@ -424,8 +342,8 @@ private fun WoodenShelfRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp),
-            horizontalArrangement = Arrangement.spacedBy(20.dp),
+                .padding(horizontal = 14.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.Bottom
         ) {
             books.forEach { item ->
@@ -526,7 +444,7 @@ private fun HardcoverBook3DCard(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .aspectRatio(0.76f)
+                .aspectRatio(0.72f)
         ) {
             // Soft cast drop shadow on shelf wall behind book
             Box(
@@ -630,7 +548,7 @@ private fun HardcoverBook3DCard(
                         text = book.title.uppercase(),
                         fontFamily = PlusJakartaSansFontFamily,
                         fontWeight = FontWeight.Bold,
-                        fontSize = if (book.title.length <= 6) 24.sp else 17.sp,
+                        fontSize = if (book.title.length <= 6) 16.sp else 12.sp,
                         lineHeight = 25.sp,
                         letterSpacing = 0.6.sp,
                         color = titleColor,
@@ -646,7 +564,7 @@ private fun HardcoverBook3DCard(
                         text = badgeLabel,
                         fontFamily = PlusJakartaSansFontFamily,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 13.sp,
+                        fontSize = 9.sp,
                         color = accentColor,
                         modifier = Modifier.fillMaxWidth(),
                         textAlign = TextAlign.End

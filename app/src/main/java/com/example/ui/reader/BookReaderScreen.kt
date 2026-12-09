@@ -29,11 +29,15 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
+import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.BookmarkBorder
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.CloudUpload
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CollectionsBookmark
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
@@ -46,6 +50,8 @@ import androidx.compose.material.icons.rounded.ZoomIn
 import androidx.compose.material.icons.rounded.ZoomOut
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -80,6 +86,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import coil.compose.rememberAsyncImagePainter
 import com.example.R
 import com.example.data.model.BookPageEntity
@@ -117,6 +125,8 @@ fun BookReaderScreen(
     var isMuted by remember { mutableStateOf(false) }
     var isOrbitMode by remember { mutableStateOf(false) }
     var cameraAngle by remember { mutableStateOf(CameraAngleState()) }
+    var isBookmarked by remember { mutableStateOf(false) }
+    var showMoreActions by remember { mutableStateOf(false) }
 
     val triggerClose: () -> Unit = {
         if (!isClosing) {
@@ -152,65 +162,49 @@ fun BookReaderScreen(
                     .testTag("threejs_book_webview")
             )
 
-            // Top floating toolbar
+            // Screenshot-style dark translucent navigation and quick actions
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .statusBarsPadding()
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                    .padding(horizontal = 12.dp, vertical = 10.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Surface(
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
-                        shadowElevation = 4.dp
-                    ) {
-                        IconButton(
-                            onClick = triggerClose,
-                            modifier = Modifier.testTag("close_book_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.CollectionsBookmark,
-                                contentDescription = stringResource(R.string.action_close_book)
-                            )
+                    Surface(shape = CircleShape, color = Color(0xD92B1D16), shadowElevation = 4.dp) {
+                        IconButton(onClick = triggerClose, modifier = Modifier.testTag("close_book_button")) {
+                            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, contentDescription = stringResource(R.string.action_close_book), tint = Color.White)
                         }
                     }
-
                     Surface(
                         shape = RoundedCornerShape(20.dp),
-                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+                        color = Color(0xD92B1D16),
                         shadowElevation = 4.dp,
                         modifier = Modifier.weight(1f, fill = false).padding(horizontal = 8.dp)
                     ) {
-                        Column(
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Text(
-                                text = bookWithPages.book.title,
-                                style = MaterialTheme.typography.titleMedium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = "Spread ${activeSpread + 1} of ${bookWithPages.totalSpreads}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
+                        Text(
+                            text = bookWithPages.book.title,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+                        )
                     }
-
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Surface(
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
-                            shadowElevation = 4.dp
-                        ) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Surface(shape = CircleShape, color = Color(0xD92B1D16)) {
+                            IconButton(onClick = { isBookmarked = !isBookmarked }) {
+                                Icon(
+                                    imageVector = if (isBookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+                                    contentDescription = "Bookmark",
+                                    tint = if (isBookmarked) Color(0xFFE5B84F) else Color.White
+                                )
+                            }
+                        }
+                        Surface(shape = CircleShape, color = Color(0xD92B1D16)) {
                             IconButton(
                                 onClick = {
                                     scope.launch {
@@ -225,86 +219,60 @@ fun BookReaderScreen(
                                 },
                                 modifier = Modifier.testTag("share_book_button")
                             ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Share,
-                                    contentDescription = "Share photo album"
-                                )
+                                Icon(Icons.Rounded.Share, contentDescription = "Share photo album", tint = Color.White)
                             }
                         }
-
-                        Surface(
-                            shape = CircleShape,
-                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
-                            shadowElevation = 4.dp
-                        ) {
-                            IconButton(
-                                onClick = onOpenCloudSync,
-                                modifier = Modifier.testTag("reader_cloud_sync_button")
-                            ) {
-                                Icon(
-                                    imageVector = if (isCloudSignedIn) {
-                                        Icons.Rounded.CloudDone
-                                    } else {
-                                        Icons.Rounded.CloudUpload
-                                    },
-                                    contentDescription = "Cloud backup and sync",
-                                    tint = if (isCloudSignedIn) {
-                                        MaterialTheme.colorScheme.secondary
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurface
-                                    }
-                                )
+                        Box {
+                            Surface(shape = CircleShape, color = Color(0xD92B1D16)) {
+                                IconButton(onClick = { showMoreActions = true }) {
+                                    Icon(Icons.Rounded.MoreVert, contentDescription = "More book options", tint = Color.White)
+                                }
                             }
-                        }
-                    }
-                }
-
-                // Secondary quick actions row (Sound, Add Photos, Customize Cover & Pages)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Surface(
-                        shape = RoundedCornerShape(22.dp),
-                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
-                        shadowElevation = 3.dp
-                    ) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(2.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(horizontal = 4.dp)
-                        ) {
-                            IconButton(
-                                onClick = {
-                                    isMuted = !isMuted
-                                    controller.setMuted(isMuted)
-                                },
-                                modifier = Modifier.testTag("toggle_sound_button")
-                            ) {
-                                Icon(
-                                    imageVector = if (isMuted) Icons.Rounded.VolumeOff else Icons.Rounded.VolumeUp,
-                                    contentDescription = if (isMuted) "Unmute book sound" else "Mute book sound"
+                            DropdownMenu(expanded = showMoreActions, onDismissRequest = { showMoreActions = false }) {
+                                DropdownMenuItem(
+                                    text = { Text("Edit Book") },
+                                    onClick = { showMoreActions = false; showCustomizeSheet = true },
+                                    leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) }
                                 )
-                            }
-
-                            IconButton(
-                                onClick = onAddPhotosToBook,
-                                modifier = Modifier.testTag("reader_add_photos_button")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.AddPhotoAlternate,
-                                    contentDescription = stringResource(R.string.action_add_photos)
+                                DropdownMenuItem(
+                                    text = { Text("Add Photos") },
+                                    onClick = { showMoreActions = false; onAddPhotosToBook() },
+                                    leadingIcon = { Icon(Icons.Rounded.AddPhotoAlternate, contentDescription = null) }
                                 )
-                            }
-
-                            IconButton(
-                                onClick = { showCustomizeSheet = true },
-                                modifier = Modifier.testTag("customize_book_button")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Edit,
-                                    contentDescription = stringResource(R.string.action_edit_book)
+                                DropdownMenuItem(
+                                    text = { Text("Cloud Backup") },
+                                    onClick = { showMoreActions = false; onOpenCloudSync() },
+                                    leadingIcon = { Icon(if (isCloudSignedIn) Icons.Rounded.CloudDone else Icons.Rounded.CloudUpload, contentDescription = null) }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(if (isMuted) "Turn Page Sound On" else "Turn Page Sound Off") },
+                                    onClick = { isMuted = !isMuted; controller.setMuted(isMuted); showMoreActions = false },
+                                    leadingIcon = { Icon(if (isMuted) Icons.Rounded.VolumeOff else Icons.Rounded.VolumeUp, contentDescription = null) }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(if (isOrbitMode) "Turn 3D Rotate Off" else "Turn 3D Rotate On") },
+                                    onClick = { isOrbitMode = !isOrbitMode; controller.isOrbitMode = isOrbitMode; showMoreActions = false },
+                                    leadingIcon = { Icon(Icons.Rounded.ViewInAr, contentDescription = null) }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Zoom In") },
+                                    onClick = { controller.adjustZoom(1.14f); showMoreActions = false }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Zoom Out") },
+                                    onClick = { controller.adjustZoom(0.88f); showMoreActions = false }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("3/4 Desk View") },
+                                    onClick = { controller.setCameraPreset(-14f, 32f, 1.0f); showMoreActions = false }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Hero View") },
+                                    onClick = { controller.setCameraPreset(0f, 22f, 1.08f); showMoreActions = false }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Top Read View") },
+                                    onClick = { controller.setCameraPreset(0f, 66f, 1.15f); showMoreActions = false }
                                 )
                             }
                         }
@@ -312,152 +280,32 @@ fun BookReaderScreen(
                 }
             }
 
-            // Bottom floating 3D Angle Controls + Page Navigation Pill
-            Column(
+            // Dark walnut spread counter and page-turn arrows from the reference
+            Surface(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .navigationBarsPadding()
                     .padding(horizontal = 14.dp, vertical = 12.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                shape = RoundedCornerShape(28.dp),
+                color = Color(0xE62B1D16),
+                shadowElevation = 8.dp
             ) {
-                // 3D Space Angle & Orbit Controls Row
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    contentPadding = PaddingValues(horizontal = 4.dp)
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    item {
-                        FilterChip(
-                            selected = isOrbitMode,
-                            onClick = {
-                                isOrbitMode = !isOrbitMode
-                                controller.isOrbitMode = isOrbitMode
-                            },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Rounded.ViewInAr,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            },
-                            label = {
-                                Text(
-                                    text = if (isOrbitMode) "3D Rotate ON" else "Rotate 3D",
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            },
-                            colors = FilterChipDefaults.filterChipColors(
-                                containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.90f),
-                                selectedContainerColor = MaterialTheme.colorScheme.secondary,
-                                selectedLabelColor = Color.White,
-                                selectedLeadingIconColor = Color.White
-                            ),
-                            modifier = Modifier.testTag("orbit_3d_toggle")
-                        )
+                    IconButton(onClick = { controller.turnPrevious() }, modifier = Modifier.testTag("prev_page_button")) {
+                        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, contentDescription = stringResource(R.string.action_prev_page), tint = Color.White)
                     }
-
-                    item {
-                        Surface(
-                            shape = RoundedCornerShape(16.dp),
-                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.90f),
-                            shadowElevation = 3.dp
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.padding(horizontal = 6.dp)
-                            ) {
-                                IconButton(
-                                    onClick = { controller.adjustZoom(0.88f) },
-                                    modifier = Modifier.size(40.dp)
-                                ) {
-                                    Icon(Icons.Rounded.ZoomOut, contentDescription = "Zoom out", modifier = Modifier.size(18.dp))
-                                }
-                                Text(
-                                    text = "${cameraAngle.yawDeg.roundToInt()}° / ${cameraAngle.pitchDeg.roundToInt()}°",
-                                    style = MaterialTheme.typography.labelSmall
-                                )
-                                IconButton(
-                                    onClick = { controller.adjustZoom(1.14f) },
-                                    modifier = Modifier.size(40.dp)
-                                ) {
-                                    Icon(Icons.Rounded.ZoomIn, contentDescription = "Zoom in", modifier = Modifier.size(18.dp))
-                                }
-                            }
-                        }
-                    }
-
-                    item {
-                        AnglePresetChip("3/4 Desk") {
-                            controller.setCameraPreset(yawDeg = -14f, pitchDeg = 32f, zoom = 1.0f)
-                        }
-                    }
-                    item {
-                        AnglePresetChip("Hero Arch") {
-                            controller.setCameraPreset(yawDeg = 0f, pitchDeg = 22f, zoom = 1.08f)
-                        }
-                    }
-                    item {
-                        AnglePresetChip("Top Read") {
-                            controller.setCameraPreset(yawDeg = 0f, pitchDeg = 66f, zoom = 1.15f)
-                        }
-                    }
-                }
-
-                // Page Turn Navigation Pill
-                Surface(
-                    shape = RoundedCornerShape(28.dp),
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
-                    shadowElevation = 6.dp
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        IconButton(
-                            onClick = { controller.turnPrevious() },
-                            modifier = Modifier.testTag("prev_page_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
-                                contentDescription = stringResource(R.string.action_prev_page)
-                            )
-                        }
-
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            modifier = Modifier.padding(horizontal = 4.dp)
-                        ) {
-                            Icon(
-                                imageVector = if (isOrbitMode) Icons.Rounded.ViewInAr else Icons.Rounded.TouchApp,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp),
-                                tint = MaterialTheme.colorScheme.secondary
-                            )
-                            Text(
-                                text = if (isOrbitMode) {
-                                    "Drag to rotate 3D book • Pinch to zoom"
-                                } else {
-                                    "Drag page to curl • Tap to flip"
-                                },
-                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-
-                        IconButton(
-                            onClick = { controller.turnNext() },
-                            modifier = Modifier.testTag("next_page_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                                contentDescription = stringResource(R.string.action_next_page)
-                            )
-                        }
+                    Text(
+                        text = (activeSpread + 1).toString() + " / " + bookWithPages.totalSpreads,
+                        color = Color.White,
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.padding(horizontal = 8.dp)
+                    )
+                    IconButton(onClick = { controller.turnNext() }, modifier = Modifier.testTag("next_page_button")) {
+                        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = stringResource(R.string.action_next_page), tint = Color.White)
                     }
                 }
             }
@@ -515,61 +363,53 @@ private fun BookCustomizeSheet(
     onAddPhotos: () -> Unit,
     onDeleteBook: () -> Unit
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var selectedTab by remember { mutableIntStateOf(0) }
 
-    ModalBottomSheet(
+    Dialog(
         onDismissRequest = onDismiss,
-        sheetState = sheetState
+        properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(bottom = 16.dp)
-        ) {
-            Text(
-                text = stringResource(R.string.cover_customize_title),
-                style = MaterialTheme.typography.headlineMedium,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)
-            )
-
-            TabRow(selectedTabIndex = selectedTab) {
-                Tab(
-                    selected = selectedTab == 0,
-                    onClick = { selectedTab = 0 },
-                    text = { Text("Hardcover") }
-                )
-                Tab(
-                    selected = selectedTab == 1,
-                    onClick = { selectedTab = 1 },
-                    text = { Text("Pages") }
-                )
-                Tab(
-                    selected = selectedTab == 2,
-                    onClick = { selectedTab = 2 },
-                    text = { Text("Photos") }
-                )
-            }
-
-            when (selectedTab) {
-                0 -> CoverEditorTab(
-                    bookWithPages = bookWithPages,
-                    onSave = { title, sub, style, photoPath, showArt ->
-                        onSaveCover(title, sub, style, photoPath, showArt)
-                        onDismiss()
-                    },
-                    onDeleteBook = onDeleteBook
-                )
-                1 -> PageLayoutsTab(
-                    pages = bookWithPages.pages,
-                    onUpdatePageLayout = onUpdatePageLayout
-                )
-                else -> PhotoReorderTab(
-                    bookWithPages = bookWithPages,
-                    onReorderPhotos = onReorderPhotos,
-                    onAddPhotos = onAddPhotos
-                )
+        Surface(modifier = Modifier.fillMaxSize(), color = Color(0xFFF7F2EA)) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    IconButton(onClick = onDismiss) {
+                        Icon(Icons.Rounded.Close, contentDescription = "Back to book")
+                    }
+                    Text("Edit Book", style = MaterialTheme.typography.titleLarge, color = Color(0xFF2B1D16))
+                    IconButton(onClick = onDismiss) {
+                        Icon(Icons.Rounded.Check, contentDescription = "Close editor")
+                    }
+                }
+                TabRow(selectedTabIndex = selectedTab) {
+                    Tab(selected = selectedTab == 0, onClick = { selectedTab = 0 }, text = { Text("Cover") })
+                    Tab(selected = selectedTab == 1, onClick = { selectedTab = 1 }, text = { Text("Pages") })
+                    Tab(selected = selectedTab == 2, onClick = { selectedTab = 2 }, text = { Text("Photos") })
+                }
+                when (selectedTab) {
+                    0 -> CoverEditorTab(
+                        bookWithPages = bookWithPages,
+                        onSave = { title, sub, style, photoPath, showArt ->
+                            onSaveCover(title, sub, style, photoPath, showArt)
+                            onDismiss()
+                        },
+                        onDeleteBook = onDeleteBook
+                    )
+                    1 -> PageLayoutsTab(pages = bookWithPages.pages, onUpdatePageLayout = onUpdatePageLayout)
+                    else -> PhotoReorderTab(
+                        bookWithPages = bookWithPages,
+                        onReorderPhotos = onReorderPhotos,
+                        onAddPhotos = onAddPhotos
+                    )
+                }
             }
         }
     }
@@ -595,8 +435,27 @@ private fun CoverEditorTab(
     LazyColumn(
         contentPadding = PaddingValues(20.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
-        modifier = Modifier.height(440.dp)
+        modifier = Modifier.height(600.dp)
     ) {
+        item {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(218.dp)
+                    .padding(horizontal = 70.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color(style.coverHex)),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(16.dp)) {
+                    Text(title.ifBlank { "Your Memories" }, color = Color(style.titleHex), style = MaterialTheme.typography.headlineMedium, maxLines = 2)
+                    Spacer(Modifier.height(6.dp))
+                    Text(subtitle, color = Color(style.titleHex).copy(alpha = 0.82f), style = MaterialTheme.typography.bodyMedium)
+                    Spacer(Modifier.height(14.dp))
+                    Text("✦", color = Color(style.accentHex), style = MaterialTheme.typography.headlineMedium)
+                }
+            }
+        }
         item {
             OutlinedTextField(
                 value = title,

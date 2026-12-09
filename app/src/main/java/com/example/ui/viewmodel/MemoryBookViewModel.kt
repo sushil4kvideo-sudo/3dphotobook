@@ -264,6 +264,17 @@ class MemoryBookViewModel(application: Application) : AndroidViewModel(applicati
         }
     }
 
+    fun addExistingPhotosToBook(bookId: Long, photoIds: List<Long>) {
+        if (photoIds.isEmpty()) return
+        viewModelScope.launch {
+            val selected = allPhotos.value.filter { photoIds.contains(it.id) }
+            if (selected.isNotEmpty()) {
+                repository.addPhotosToExistingBook(bookId, selected)
+                _statusMessage.value = "Added " + selected.size + " photo(s) to book."
+            }
+        }
+    }
+
     fun saveLastSpread(bookId: Long, spreadIndex: Int) {
         viewModelScope.launch {
             repository.saveLastOpenedSpread(bookId, spreadIndex)
