@@ -1,0 +1,349 @@
+package com.example.ui.reader
+
+import android.annotation.SuppressLint
+import android.graphics.Bitmap
+import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import android.util.Log
+import android.view.View
+import android.view.ViewGroup
+import android.webkit.ConsoleMessage
+import android.webkit.JavascriptInterface
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.viewinterop.AndroidView
+import com.example.audio.BookSoundEngine
+import com.example.data.model.BookWithPages
+import com.example.render.CameraAngleState
+import com.example.render.PageBitmapRenderer
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.util.concurrent.atomic.AtomicReference
+
+private const val ASSET_HOST = "appassets.androidplatform.net"
+private const val TAG = "ThreeJsBookWebView"
+
+class ThreeJsBookController {
+    internal var webView: WebView? = null
+    internal val soundEngine = BookSoundEngine()
+    internal var isEngineReady: Boolean = false
+    internal var pendingCloseCallback: (() -> Unit)? = null
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    var isOrbitMode: Boolean = false
+        set(value) {
+            field = value
+            evalJs("window.MemoryBook3D && window.MemoryBook3D.setOrbitMode($value);")
+        }
+
+    fun setMuted(muted: Boolean) {
+        soundEngine.isMuted = muted
+    }
+
+    fun turnNext() {
+        evalJs("window.MemoryBook3D && window.MemoryBook3D.turnNext();")
+    }
+
+    fun turnPrevious() {
+        evalJs("window.MemoryBook3D && window.MemoryBook3D.turnPrevious();")
+    }
+
+    fun goToSpread(spreadIndex: Int) {
+        evalJs("window.MemoryBook3D && window.MemoryBook3D.goToSpread($spreadIndex);")
+    }
+
+    fun closeBook(onClosed: () -> Unit) {
+        pendingCloseCallback = onClosed
+        soundEngine.playCoverClose()
+        evalJs("window.MemoryBook3D && window.MemoryBook3D.closeCover();")
+        mainHandler.postDelayed({
+            pendingCloseCallback?.invoke()
+            pendingCloseCallback = null
+        }, 420L)
+    }
+
+    fun setCameraPreset(yawDeg: Float, pitchDeg: Float, zoom: Float = 1.0f) {
+        val distance = (3.85f / zoom.coerceIn(0.6f, 2.0f))
+        evalJs("window.MemoryBook3D && window.MemoryBook3D.setCameraPreset($yawDeg, $pitchDeg, $distance);")
+    }
+
+    fun adjustZoom(factor: Float) {
+        evalJs("window.MemoryBook3D && window.MemoryBook3D.adjustZoom($factor);")
+    }
+
+    internal fun loadAlbum(bookWithPages: BookWithPages) {
+        if (!isEngineReady) return
+        val json = buildAlbumJson(bookWithPages)
+        val escaped = JSONObject.quote(json)
+        evalJs("window.MemoryBook3D && window.MemoryBook3D.loadAlbum($escaped);")
+    }
+
+    private fun evalJs(script: String) {
+        mainHandler.post {
+            webView?.evaluateJavascript(script, null)
+        }
+    }
+
+    private fun buildAlbumJson(data: BookWithPages): String {
+        val book = data.book
+        val version = "${book.id}_${book.updatedAt}_${data.pages.size}"
+        val root = JSONObject().apply {
+            put("bookId", book.id)
+            put("title", book.title)
+            put("subtitle", book.subtitle)
+            put("coverHex", String.format("#%06X", 0xFFFFFF and book.coverStyle.coverHex.toInt()))
+            put("spineHex", String.format("#%06X", 0xFFFFFF and book.coverStyle.spineHex.toInt()))
+            put("initialSpread", book.lastOpenedSpread)
+            put("coverUrl", "https://$ASSET_HOST/booktex/${book.id}/cover.jpg?v=$version")
+            put("backCoverUrl", "https://$ASSET_HOST/booktex/${book.id}/backcover.jpg?v=$version")
+            put("endpaperUrl", "https://$ASSET_HOST/booktex/${book.id}/endpaper.jpg?v=$version")
+        }
+
+        val pagesArr = JSONArray()
+        data.pages.sortedBy { it.pageIndex }.forEachIndexed { idx, page ->
+            pagesArr.put(
+                JSONObject().apply {
+                    put("pageIndex", idx)
+                    put("title", page.heading)
+                    put("caption", page.caption)
+                    put("url", "https://$ASSET_HOST/booktex/${book.id}/page/$idx.jpg?v=$version")
+                }
+            )
+        }
+        root.put("pages", pagesArr)
+        return root.toString()
+    }
+}
+
+@SuppressLint("SetJavaScriptEnabled")
+@Composable
+fun ThreeJsBookWebView(
+    bookWithPages: BookWithPages,
+    controller: ThreeJsBookController,
+    onSpreadChanged: (Int) -> Unit,
+    onCameraAngleChanged: (CameraAngleState) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val latestBookRef = remember { AtomicReference<BookWithPages?>(bookWithPages) }
+    latestBookRef.set(bookWithPages)
+
+    val latestSpreadCallback by rememberUpdatedState(onSpreadChanged)
+    val latestAngleCallback by rememberUpdatedState(onCameraAngleChanged)
+    var engineReady by remember { mutableStateOf(false) }
+
+    val visualSignature = remember(bookWithPages) {
+        buildString {
+            append(bookWithPages.book.id).append('|')
+            append(bookWithPages.book.title).append('|')
+            append(bookWithPages.book.subtitle).append('|')
+            append(bookWithPages.book.coverStyle.name).append('|')
+            append(bookWithPages.book.coverPhotoPath).append('|')
+            append(bookWithPages.book.showCoverArtwork).append('|')
+            bookWithPages.pages.forEach { p ->
+                append(p.id).append(':')
+                    .append(p.pageIndex).append(':')
+                    .append(p.layoutType.name).append(':')
+                    .append(p.caption).append(':')
+                    .append(p.photoIdsCsv).append(';')
+            }
+        }
+    }
+
+    LaunchedEffect(visualSignature, engineReady) {
+        if (engineReady) {
+            controller.loadAlbum(bookWithPages)
+        }
+    }
+
+    DisposableEffect(controller) {
+        onDispose {
+            controller.webView?.apply {
+                removeJavascriptInterface("AndroidBookBridge")
+                stopLoading()
+                onPause()
+                destroy()
+            }
+            controller.webView = null
+            controller.isEngineReady = false
+        }
+    }
+
+    AndroidView(
+        modifier = modifier,
+        factory = { ctx ->
+            val appCtx = ctx.applicationContext
+            val pageRenderer = PageBitmapRenderer(appCtx)
+            val mainHandler = Handler(Looper.getMainLooper())
+
+            WebView(ctx).apply {
+                layoutParams = ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT
+                )
+                setBackgroundColor(android.graphics.Color.TRANSPARENT)
+                setLayerType(View.LAYER_TYPE_HARDWARE, null)
+
+                settings.apply {
+                    javaScriptEnabled = true
+                    domStorageEnabled = true
+                    allowFileAccess = false
+                    allowContentAccess = false
+                    mediaPlaybackRequiresUserGesture = false
+                    mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                    useWideViewPort = true
+                    loadWithOverviewMode = true
+                }
+
+                val bridge = object {
+                    @JavascriptInterface
+                    fun onEngineReady() {
+                        mainHandler.post {
+                            controller.isEngineReady = true
+                            engineReady = true
+                            latestBookRef.get()?.let { controller.loadAlbum(it) }
+                        }
+                    }
+
+                    @JavascriptInterface
+                    fun onSpreadChanged(spread: Int) {
+                        mainHandler.post {
+                            latestSpreadCallback(spread)
+                        }
+                    }
+
+                    @JavascriptInterface
+                    fun onPlayFlipSound() {
+                        controller.soundEngine.playPageFlip()
+                    }
+
+                    @JavascriptInterface
+                    fun onCameraAngle(yawDeg: Int, pitchDeg: Int) {
+                        mainHandler.post {
+                            latestAngleCallback(
+                                CameraAngleState(
+                                    yawDeg = yawDeg.toFloat(),
+                                    pitchDeg = pitchDeg.toFloat(),
+                                    zoom = 1.0f
+                                )
+                            )
+                        }
+                    }
+                }
+                addJavascriptInterface(bridge, "AndroidBookBridge")
+
+                webChromeClient = object : WebChromeClient() {
+                    override fun onConsoleMessage(consoleMessage: ConsoleMessage): Boolean {
+                        Log.d(
+                            TAG,
+                            "WebGL Console [${consoleMessage.messageLevel()}]: ${consoleMessage.message()}"
+                        )
+                        return true
+                    }
+                }
+
+                webViewClient = object : WebViewClient() {
+                    override fun shouldInterceptRequest(
+                        view: WebView?,
+                        request: WebResourceRequest
+                    ): WebResourceResponse? {
+                        val uri = request.url ?: return super.shouldInterceptRequest(view, request)
+                        if (uri.host != ASSET_HOST) {
+                            return super.shouldInterceptRequest(view, request)
+                        }
+                        return handleVirtualRequest(appCtx, pageRenderer, latestBookRef.get(), uri)
+                    }
+                }
+
+                controller.webView = this
+                loadUrl("https://$ASSET_HOST/threebook/index.html")
+            }
+        },
+        update = { webView ->
+            controller.webView = webView
+        }
+    )
+}
+
+private fun handleVirtualRequest(
+    context: android.content.Context,
+    pageRenderer: PageBitmapRenderer,
+    bookWithPages: BookWithPages?,
+    uri: Uri
+): WebResourceResponse? {
+    val path = uri.path.orEmpty().trimStart('/')
+    val corsHeaders = mapOf(
+        "Access-Control-Allow-Origin" to "*",
+        "Cache-Control" to "no-store"
+    )
+
+    if (path.startsWith("threebook/")) {
+        return runCatching {
+            val stream = context.assets.open(path)
+            val mime = when {
+                path.endsWith(".html") -> "text/html"
+                path.endsWith(".js") || path.endsWith(".mjs") -> "application/javascript"
+                path.endsWith(".css") -> "text/css"
+                path.endsWith(".svg") -> "image/svg+xml"
+                path.endsWith(".png") -> "image/png"
+                path.endsWith(".jpg") || path.endsWith(".jpeg") -> "image/jpeg"
+                else -> "application/octet-stream"
+            }
+            WebResourceResponse(mime, "UTF-8", 200, "OK", corsHeaders, stream)
+        }.getOrNull()
+    }
+
+    if (path.startsWith("booktex/") && bookWithPages != null) {
+        val segments = uri.pathSegments // ["booktex", bookId, type, ...]
+        val texKind = segments.getOrNull(2)
+        val bitmap: Bitmap = when (texKind) {
+            "cover.jpg" -> pageRenderer.renderCoverBitmap(bookWithPages.book)
+            "backcover.jpg" -> pageRenderer.renderBackCoverBitmap(bookWithPages.book)
+            "endpaper.jpg" -> pageRenderer.renderEndpaperBitmap(bookWithPages.book)
+            "page" -> {
+                val pageFile = segments.getOrNull(3).orEmpty().removeSuffix(".jpg")
+                val pageIdx = pageFile.toIntOrNull() ?: 0
+                val page = bookWithPages.pages.getOrNull(pageIdx)
+                if (page != null) {
+                    pageRenderer.renderPageBitmap(
+                        page = page,
+                        photosMap = bookWithPages.photos,
+                        isLeftSide = (pageIdx % 2 == 0)
+                    )
+                } else {
+                    pageRenderer.renderEndpaperBitmap(bookWithPages.book)
+                }
+            }
+            else -> pageRenderer.renderEndpaperBitmap(bookWithPages.book)
+        }
+
+        val baos = ByteArrayOutputStream()
+        bitmap.compress(Bitmap.CompressFormat.JPEG, 90, baos)
+        bitmap.recycle()
+        return WebResourceResponse(
+            "image/jpeg",
+            null,
+            200,
+            "OK",
+            corsHeaders,
+            ByteArrayInputStream(baos.toByteArray())
+        )
+    }
+
+    return null
+}
