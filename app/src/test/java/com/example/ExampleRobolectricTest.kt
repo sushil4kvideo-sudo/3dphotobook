@@ -4,7 +4,6 @@ import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.local.MemoryBookDatabase
-import com.example.data.model.BookCategory
 import com.example.data.model.CoverStyle
 import com.example.data.model.PageLayoutType
 import com.example.data.model.PhotoEntity
@@ -60,10 +59,9 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `startup cleanup does not create demo albums`() = runTest {
-        repository.removeStarterContent()
+    fun `fresh install does not seed demo books or photos`() = runTest {
         assertTrue(repository.booksWithPages.first().isEmpty())
-        assertTrue(db.memoryBookDao().getAllBooksOnce().isEmpty())
+        assertTrue(repository.allPhotos.first().isEmpty())
     }
 
     @Test
