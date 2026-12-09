@@ -263,6 +263,21 @@ fun BookReaderScreen(
                                     onClick = { controller.adjustZoom(0.88f); showMoreActions = false }
                                 )
                                 DropdownMenuItem(
+                                    text = { Text("Floating Studio • Open Book") },
+                                    onClick = { controller.setViewPreset("FLOATING_STUDIO"); showMoreActions = false },
+                                    leadingIcon = { Icon(Icons.Rounded.ViewInAr, contentDescription = null) }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Handheld Reading • Close-up") },
+                                    onClick = { controller.setViewPreset("HANDHELD_READING"); showMoreActions = false },
+                                    leadingIcon = { Icon(Icons.Rounded.TouchApp, contentDescription = null) }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Warm Wooden Desk • Photo Book") },
+                                    onClick = { controller.setViewPreset("WARM_DESK"); showMoreActions = false },
+                                    leadingIcon = { Icon(Icons.Rounded.CollectionsBookmark, contentDescription = null) }
+                                )
+                                DropdownMenuItem(
                                     text = { Text("3/4 Desk View") },
                                     onClick = { controller.setCameraPreset(-14f, 32f, 1.0f); showMoreActions = false }
                                 )

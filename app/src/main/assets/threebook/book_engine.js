@@ -105,6 +105,48 @@ const deskRing = new THREE.Mesh(deskRingGeo, deskRingMat);
 deskRing.position.y = FLOOR_Y - 0.004;
 deskRing.receiveShadow = true;
 scene.add(deskRing);
+deskRing.visible = false;
+
+// Procedural walnut surface for the Warm Desk 3D room preset.
+const woodCanvas = document.createElement('canvas');
+woodCanvas.width = 512;
+woodCanvas.height = 512;
+const woodCtx = woodCanvas.getContext('2d');
+const woodGradient = woodCtx.createLinearGradient(0, 0, 512, 512);
+woodGradient.addColorStop(0, '#9a6848');
+woodGradient.addColorStop(0.48, '#73472f');
+woodGradient.addColorStop(1, '#b17b55');
+woodCtx.fillStyle = woodGradient;
+woodCtx.fillRect(0, 0, 512, 512);
+for (let i = 0; i < 180; i++) {
+  const y = (i / 180) * 512;
+  woodCtx.strokeStyle = i % 5 === 0 ? 'rgba(48,25,14,0.20)' : 'rgba(238,190,143,0.10)';
+  woodCtx.lineWidth = i % 7 === 0 ? 2.2 : 0.8;
+  woodCtx.beginPath();
+  woodCtx.moveTo(0, y);
+  woodCtx.bezierCurveTo(140, y - 5 + Math.sin(i) * 5, 350, y + 5, 512, y - 2);
+  woodCtx.stroke();
+}
+const woodTexture = new THREE.CanvasTexture(woodCanvas);
+woodTexture.wrapS = THREE.RepeatWrapping;
+woodTexture.wrapT = THREE.RepeatWrapping;
+woodTexture.repeat.set(7, 7);
+woodTexture.colorSpace = THREE.SRGBColorSpace;
+const deskSurfaceGeo = new THREE.PlaneGeometry(40, 40);
+deskSurfaceGeo.rotateX(-Math.PI / 2);
+const deskSurface = new THREE.Mesh(
+  deskSurfaceGeo,
+  new THREE.MeshStandardMaterial({
+    map: woodTexture,
+    color: 0xffffff,
+    roughness: 0.78,
+    metalness: 0.0,
+  })
+);
+deskSurface.position.y = FLOOR_Y - 0.012;
+deskSurface.receiveShadow = true;
+deskSurface.visible = false;
+scene.add(deskSurface);
 
 // OrbitControls for 3D camera rotation, tilt, and zoom
 const controls = new OrbitControls(camera, renderer.domElement);
@@ -169,7 +211,61 @@ scene.add(bookStageGroup);
 const bookPivotGroup = new THREE.Group();
 bookStageGroup.add(bookPivotGroup);
 
+let viewPresetLiftY = 0.045;
+const viewPresets = {
+  FLOATING_STUDIO: {
+    yaw: -10, pitch: 30, zoom: 1.0, lift: 0.045,
+    rotation: [-0.045, 0, 0],
+    background: 'radial-gradient(circle at 50% 38%, #fff1e7 0%, #f5dfd1 65%, #e9cdbb 100%)',
+    ambient: 0.96, hemisphere: 0.76, key: 2.25, fill: 0.62, rim: 1.55,
+    exposure: 1.08, shadow: 0.26, table: false,
+    keyColor: 0xfff4e9, fillColor: 0xf1f5ff
+  },
+  HANDHELD_READING: {
+    yaw: -13, pitch: 43, zoom: 1.13, lift: 0.015,
+    rotation: [-0.025, 0, 0.012],
+    background: 'radial-gradient(circle at 48% 34%, #f4f3ed 0%, #e4e4df 65%, #cfcfc9 100%)',
+    ambient: 1.08, hemisphere: 0.90, key: 2.0, fill: 0.86, rim: 1.0,
+    exposure: 1.12, shadow: 0.20, table: false,
+    keyColor: 0xfff9ee, fillColor: 0xe5efff
+  },
+  WARM_DESK: {
+    yaw: -24, pitch: 27, zoom: 0.86, lift: -0.085,
+    rotation: [-0.115, 0, -0.012],
+    background: 'linear-gradient(145deg, #4a3024 0%, #79543c 52%, #3b291f 100%)',
+    ambient: 0.82, hemisphere: 0.62, key: 2.35, fill: 0.42, rim: 1.25,
+    exposure: 1.02, shadow: 0.32, table: true,
+    keyColor: 0xffd39b, fillColor: 0xffe7cf
+  }
+};
+
+function applyViewPreset(name) {
+  const preset = viewPresets[name] || viewPresets.FLOATING_STUDIO;
+  viewPresetLiftY = preset.lift;
+  bookStageGroup.rotation.set(...preset.rotation);
+  bookStageGroup.position.y = viewPresetLiftY;
+  deskSurface.visible = preset.table;
+  deskRing.visible = false;
+  shadowPlaneMat.opacity = preset.shadow;
+  ambientLight.intensity = preset.ambient;
+  hemiLight.intensity = preset.hemisphere;
+  keyLight.intensity = preset.key;
+  keyLight.color.setHex(preset.keyColor);
+  fillLight.intensity = preset.fill;
+  fillLight.color.setHex(preset.fillColor);
+  rimLight.intensity = preset.rim;
+  renderer.toneMappingExposure = preset.exposure;
+  document.documentElement.style.background = preset.background;
+  document.body.style.background = preset.background;
+  const baseDist = getBaseCameraDistance();
+  applyCameraSpherical(preset.yaw, preset.pitch, baseDist / preset.zoom);
+  controls.minDistance = Math.max(1.9, baseDist * 0.42);
+  controls.maxDistance = Math.max(8.5, baseDist * 1.85);
+  controls.update();
+}
+
 let spineMesh = null;
+applyViewPreset('FLOATING_STUDIO');
 
 // Texture cache & loader
 const textureLoader = new THREE.TextureLoader();
@@ -820,7 +916,7 @@ function animate() {
   }
 
   // Grounded gentle studio presentation breathing + automatic spine centering (closed vs open)
-  bookStageGroup.position.y = Math.sin(elapsed * 1.0) * 0.010;
+  bookStageGroup.position.y = viewPresetLiftY + Math.sin(elapsed * 1.0) * 0.010;
   const centerShiftX =
     delayedPage === 0
       ? -COVER_WIDTH * 0.5
@@ -890,6 +986,11 @@ window.MemoryBook3D = {
     const baseDist = getBaseCameraDistance();
     const clampedZoom = THREE.MathUtils.clamp(zoom || 1.0, 0.55, 2.2);
     applyCameraSpherical(yawDeg, pitchDeg, baseDist / clampedZoom);
+  },
+  setViewPreset(name) {
+    if (Object.prototype.hasOwnProperty.call(viewPresets, name)) {
+      applyViewPreset(name);
+    }
   },
   adjustZoom(factor) {
     const offset = camera.position.clone().sub(controls.target);

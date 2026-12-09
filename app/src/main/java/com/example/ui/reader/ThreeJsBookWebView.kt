@@ -88,6 +88,14 @@ class ThreeJsBookController {
         evalJs("window.MemoryBook3D && window.MemoryBook3D.setCameraPreset($yawDeg, $pitchDeg, $clampedZoom);")
     }
 
+    fun setViewPreset(preset: String) {
+        val safePreset = when (preset) {
+            "FLOATING_STUDIO", "HANDHELD_READING", "WARM_DESK" -> preset
+            else -> return
+        }
+        evalJs("window.MemoryBook3D && window.MemoryBook3D.setViewPreset('$safePreset');")
+    }
+
     fun adjustZoom(factor: Float) {
         evalJs("window.MemoryBook3D && window.MemoryBook3D.adjustZoom($factor);")
     }
