@@ -433,7 +433,10 @@ private fun HardcoverBook3DCard(
     Column(
         modifier = modifier
             .graphicsLayer {
-                cameraDistance = 12f * density
+                // Three-quarter perspective: show the binding edge and paper depth like a real hardcover.
+                cameraDistance = 20f * density
+                rotationY = 8f
+                rotationZ = -0.7f
                 scaleX = 1f + openAnim * 0.14f
                 scaleY = 1f + openAnim * 0.14f
                 translationY = -openAnim * 28f
@@ -444,7 +447,8 @@ private fun HardcoverBook3DCard(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .aspectRatio(0.72f)
+                // Tall hardcover proportions matching the reference shelf.
+                .aspectRatio(0.64f)
         ) {
             // Soft cast drop shadow on shelf wall behind book
             Box(
@@ -455,15 +459,30 @@ private fun HardcoverBook3DCard(
                     .background(Color.Black.copy(alpha = 0.18f))
             )
 
-            // Visible thick white paper block slab on right & bottom edges
+            // Exposed left binding edge, visible in the three-quarter perspective.
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .offset(y = 2.dp)
+                    .width(10.dp)
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(topStart = 5.dp, bottomStart = 5.dp))
+                    .background(
+                        Brush.horizontalGradient(
+                            colors = listOf(Color(0xFF332014), spineColor, spineColor.copy(alpha = 0.86f), Color(0xFF28180F))
+                        )
+                    )
+            )
+
+            // Thick ivory paper block with a clearly exposed fore-edge and lower stack.
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(start = 6.dp, top = 4.dp)
+                    .padding(start = 7.dp, top = 5.dp)
                     .clip(RoundedCornerShape(topEnd = 5.dp, bottomEnd = 5.dp))
                     .background(
                         Brush.verticalGradient(
-                            colors = listOf(Color(0xFFF6F2EA), Color(0xFFE5DFD4))
+                            colors = listOf(Color(0xFFFFFCF5), Color(0xFFE9E1D5), Color(0xFFD8CABB))
                         )
                     )
             ) {
@@ -486,7 +505,8 @@ private fun HardcoverBook3DCard(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(end = pageBlockThicknessDp.dp * 0.65f, bottom = 3.dp)
+                    // Inset the board slightly to expose the leather binding and page thickness.
+                    .padding(start = 7.dp, end = pageBlockThicknessDp.dp * 0.72f, bottom = 3.dp)
                     .graphicsLayer {
                         cameraDistance = 12f * density
                         transformOrigin = TransformOrigin(0f, 0.5f)
@@ -523,7 +543,7 @@ private fun HardcoverBook3DCard(
                 // Left 3D Book Spine with crease highlight
                 Box(
                     modifier = Modifier
-                        .width(16.dp)
+                        .width(12.dp)
                         .fillMaxHeight()
                         .background(
                             Brush.horizontalGradient(
