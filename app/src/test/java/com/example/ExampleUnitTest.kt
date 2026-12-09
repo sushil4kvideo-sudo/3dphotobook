@@ -52,6 +52,33 @@ class ExampleUnitTest {
     }
 
     @Test
+    fun fixedFivePhotoLayoutCreatesFivePhotoMagazinePages() {
+        val photos = (1..8).map { idx ->
+            PhotoEntity(
+                id = idx.toLong(),
+                storagePath = "/tmp/photo-$idx.jpg",
+                originalUri = "content://photos/$idx",
+                displayName = "Photo $idx",
+                takenTimestamp = 1700000000000L + idx * 1000L,
+                year = 2025,
+                locationName = "Jaipur"
+            )
+        }
+
+        val pages = BookPageGenerator.generatePages(
+            bookId = 99L,
+            bookTitle = "JAIPUR",
+            photos = photos,
+            photosPerPage = 5
+        )
+
+        assertEquals(listOf(PageLayoutType.FIVE_COLLAGE, PageLayoutType.THREE_COLLAGE),
+            pages.map { it.layoutType })
+        assertEquals(listOf(5, 3), pages.map { it.photoIdList().size })
+        assertEquals(photos.map { it.id }.toSet(), pages.flatMap { it.photoIdList() }.toSet())
+    }
+
+    @Test
     fun bookWithPagesComputesSpreadCountAndUniquePhotoCount() {
         val book = BookEntity(
             id = 1L,

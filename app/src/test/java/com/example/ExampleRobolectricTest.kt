@@ -60,14 +60,10 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `starter books seed year and location albums`() = runTest {
-        repository.ensureStarterBooksSeeded()
-        val books = repository.booksWithPages.first()
-        assertTrue(books.size >= 6)
-        assertTrue(books.any { it.book.category == BookCategory.YEAR && it.book.yearTag == 2025 })
-        assertTrue(books.any { it.book.category == BookCategory.LOCATION && it.book.locationTag == "Paris" })
-        assertTrue(books.any { it.book.category == BookCategory.LOCATION && it.book.locationTag == "Jaipur" })
-        assertTrue(books.any { it.book.category == BookCategory.LOCATION && it.book.locationTag == "Mumbai" })
+    fun `startup cleanup does not create demo albums`() = runTest {
+        repository.removeStarterContent()
+        assertTrue(repository.booksWithPages.first().isEmpty())
+        assertTrue(db.memoryBookDao().getAllBooksOnce().isEmpty())
     }
 
     @Test
