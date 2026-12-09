@@ -435,7 +435,7 @@ private fun HardcoverBook3DCard(
             .graphicsLayer {
                 // Three-quarter perspective: show the binding edge and paper depth like a real hardcover.
                 cameraDistance = 20f * density
-                rotationY = 8f
+                rotationY = -8f
                 rotationZ = -0.7f
                 scaleX = 1f + openAnim * 0.14f
                 scaleY = 1f + openAnim * 0.14f
