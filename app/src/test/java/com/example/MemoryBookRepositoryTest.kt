@@ -135,6 +135,7 @@ class MemoryBookRepositoryTest {
         val bookId = dao.insertBook(
             BookEntity(
                 title = "My Trip",
+                subtitle = "Personal photo memories",
                 category = BookCategory.LOCATION,
                 locationTag = "Jaipur",
                 coverPhotoPath = starter.storagePath
