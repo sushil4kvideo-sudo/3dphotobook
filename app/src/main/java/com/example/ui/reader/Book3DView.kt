@@ -1,6 +1,7 @@
 package com.example.ui.reader
 
 import android.annotation.SuppressLint
+import android.content.Context
 import android.opengl.GLSurfaceView
 import android.view.MotionEvent
 import android.view.ScaleGestureDetector
@@ -18,10 +19,10 @@ import com.example.render.BookGLRenderer
 import com.example.render.CameraAngleState
 import kotlin.math.abs
 
-class Book3DController {
+class Book3DController(context: Context) {
     internal var renderer: BookGLRenderer? = null
     internal var surfaceView: GLSurfaceView? = null
-    internal val soundEngine = BookSoundEngine()
+    internal val soundEngine = BookSoundEngine(context.applicationContext)
 
     @Volatile
     var isOrbitMode: Boolean = false
