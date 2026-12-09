@@ -111,19 +111,60 @@ private class FakeMemoryBookDao : MemoryBookDao {
 class MemoryBookRepositoryTest {
 
     @Test
-    fun starterLibrarySeedsYearAndLocationHardcoverBooks() = runTest {
-        val repo = MemoryBookRepository(FakeMemoryBookDao())
-        repo.ensureStarterBooksSeeded()
+    fun startupCleanupRemovesDemoPhotosButKeepsRealPhotosAndBook() = runTest {
+        val dao = FakeMemoryBookDao()
+        val starter = PhotoEntity(
+            storagePath = "drawable://demo_paris",
+            originalUri = "starter://paris",
+            displayName = "Demo Paris",
+            takenTimestamp = 1735689600000L,
+            year = 2025,
+            locationName = "Paris"
+        )
+        val personal = PhotoEntity(
+            storagePath = "/tmp/personal-trip.jpg",
+            originalUri = "content://media/personal-trip",
+            displayName = "Personal trip",
+            takenTimestamp = 1735776000000L,
+            year = 2025,
+            locationName = "Jaipur"
+        )
+        val starterId = dao.insertPhoto(starter)
+        val personalId = dao.insertPhoto(personal)
+        val bookId = dao.insertBook(
+            BookEntity(
+                title = "My Trip",
+                category = BookCategory.LOCATION,
+                locationTag = "Jaipur",
+                coverPhotoPath = starter.storagePath
+            )
+        )
+        dao.insertPages(
+            listOf(
+                BookPageEntity(
+                    bookId = bookId,
+                    pageIndex = 0,
+                    layoutType = PageLayoutType.TWO_SPLIT,
+                    heading = "My Trip",
+                    caption = "Personal memories",
+                    dateLabel = "2025",
+                    locationLabel = "Paris • Jaipur",
+                    photoIdsCsv = "$starterId,$personalId"
+                )
+            )
+        )
 
-        val books = repo.booksWithPages.first()
-        assertTrue(books.size >= 6)
-        assertTrue(books.any { it.book.category == BookCategory.LOCATION && it.book.title == "PARIS" })
-        assertTrue(books.any { it.book.category == BookCategory.LOCATION && it.book.title == "JAIPUR" })
-        assertTrue(books.any { it.book.category == BookCategory.LOCATION && it.book.title == "MUMBAI" })
-        assertTrue(books.any { it.book.category == BookCategory.YEAR && it.book.yearTag == 2025 })
-        assertTrue(books.any { it.book.category == BookCategory.YEAR && it.book.yearTag == 2024 })
-        assertTrue(books.any { it.book.category == BookCategory.YEAR && it.book.yearTag == 2023 })
-        assertTrue(books.all { it.pages.size >= 4 })
+        val repo = MemoryBookRepository(dao)
+        repo.removeStarterContent()
+
+        val remainingBooks = repo.booksWithPages.first()
+        assertEquals(1, remainingBooks.size)
+        assertEquals(setOf(personalId), remainingBooks.single().pages.flatMap {
+            it.photoIdList()
+        }.toSet())
+        assertEquals(personal.storagePath, remainingBooks.single().book.coverPhotoPath)
+        assertTrue(dao.findPhotoByOriginalUri("starter://paris") == null)
+        assertTrue(repo.hasPhotoUri("content://media/personal-trip"))
     }
 
     @Test
