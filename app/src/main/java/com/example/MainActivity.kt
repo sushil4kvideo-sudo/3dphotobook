@@ -24,7 +24,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.credentials.CredentialManager
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavType
@@ -32,8 +31,8 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
-import com.example.auth.attemptAutoSignIn
-import com.example.auth.authStateFlow
+import com.example.auth.safeCurrentUserFlow
+import com.example.auth.safeFirebaseAuth
 import com.example.ui.bookshelf.BookshelfScreen
 import com.example.ui.cloud.CloudSyncSheet
 import com.example.ui.organizer.CreateBookSheet
@@ -41,8 +40,6 @@ import com.example.ui.organizer.PhotoOrganizerSheet
 import com.example.ui.reader.BookReaderScreen
 import com.example.ui.theme.MemoryBookTheme
 import com.example.ui.viewmodel.MemoryBookViewModel
-import com.google.firebase.Firebase
-import com.google.firebase.auth.auth
 
 private const val ROUTE_BOOKSHELF = "bookshelf"
 private const val ROUTE_READER = "reader/{bookId}"
@@ -67,34 +64,27 @@ fun MemoryBookApp(
     val navController = rememberNavController()
     val bookshelfState by viewModel.bookshelfState.collectAsStateWithLifecycle()
     val allPhotos by viewModel.allPhotos.collectAsStateWithLifecycle()
-    val currentUser by remember {
-        Firebase.auth.authStateFlow()
-    }.collectAsStateWithLifecycle(initialValue = Firebase.auth.currentUser)
+    val initialUser = remember(context) { safeFirebaseAuth(context)?.currentUser }
+    val currentUser by remember(context) {
+        safeCurrentUserFlow(context)
+    }.collectAsStateWithLifecycle(initialValue = initialUser)
 
     var pendingTargetBookIdForPicker by remember { mutableStateOf<Long?>(null) }
     var showCreateBookSheet by remember { mutableStateOf(false) }
     var showCloudSyncSheet by remember { mutableStateOf(false) }
     var hasAutoOpenedInitialBook by rememberSaveable { mutableStateOf(false) }
 
-    // Silent auto-sign-in attempt on startup for returning cloud users
-    LaunchedEffect(Unit) {
-        val credentialManager = CredentialManager.create(context)
-        attemptAutoSignIn(
-            context = context,
-            credentialManager = credentialManager,
-            onAuthSuccess = {},
-            onUnauthenticated = {},
-            scope = this
-        )
-    }
-
-    // Open straight into the realistic 3D book on app launch
+    // Open straight into the realistic 3D book once starter pages are ready
     LaunchedEffect(bookshelfState.books) {
-        if (!hasAutoOpenedInitialBook && bookshelfState.books.isNotEmpty()) {
-            hasAutoOpenedInitialBook = true
-            val firstBookId = bookshelfState.books.first().book.id
-            navController.navigate("reader/$firstBookId") {
-                launchSingleTop = true
+        if (!hasAutoOpenedInitialBook) {
+            val readyBook = bookshelfState.books.firstOrNull {
+                it.pages.isNotEmpty() && it.book.title.equals("PARIS", ignoreCase = true)
+            } ?: bookshelfState.books.firstOrNull { it.pages.isNotEmpty() }
+            if (readyBook != null && navController.currentDestination?.route == ROUTE_BOOKSHELF) {
+                hasAutoOpenedInitialBook = true
+                navController.navigate("reader/${readyBook.book.id}") {
+                    launchSingleTop = true
+                }
             }
         }
     }
@@ -177,7 +167,13 @@ fun MemoryBookApp(
                         bookWithPages?.book?.let { viewModel.deleteBook(it) }
                     },
                     onCloseFinished = {
-                        navController.popBackStack()
+                        if (navController.previousBackStackEntry != null) {
+                            navController.popBackStack()
+                        } else {
+                            navController.navigate(ROUTE_BOOKSHELF) {
+                                popUpTo(navController.graph.id) { inclusive = true }
+                            }
+                        }
                     }
                 )
             }

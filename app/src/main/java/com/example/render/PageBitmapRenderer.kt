@@ -26,15 +26,15 @@ import kotlin.math.min
 class PageBitmapRenderer(private val context: Context) {
 
     private val playfairTypeface: Typeface by lazy {
-        ResourcesCompat.getFont(context, R.font.playfair_display) ?: Typeface.SERIF
+        runCatching { ResourcesCompat.getFont(context, R.font.playfair_display) }.getOrNull() ?: Typeface.SERIF
     }
 
     private val sansTypeface: Typeface by lazy {
-        ResourcesCompat.getFont(context, R.font.plus_jakarta_sans) ?: Typeface.SANS_SERIF
+        runCatching { ResourcesCompat.getFont(context, R.font.plus_jakarta_sans) }.getOrNull() ?: Typeface.SANS_SERIF
     }
 
     private val monoTypeface: Typeface by lazy {
-        ResourcesCompat.getFont(context, R.font.jetbrains_mono) ?: Typeface.MONOSPACE
+        runCatching { ResourcesCompat.getFont(context, R.font.jetbrains_mono) }.getOrNull() ?: Typeface.MONOSPACE
     }
 
     fun renderCoverBitmap(
@@ -380,18 +380,19 @@ class PageBitmapRenderer(private val context: Context) {
     ) {
         val srcWidth = bmp.width.toFloat()
         val srcHeight = bmp.height.toFloat()
-        if (srcWidth <= 0f || srcHeight <= 0f) return
+        if (srcWidth <= 0f || srcHeight <= 0f || dest.width() <= 0f || dest.height() <= 0f) return
 
         val scale = max(dest.width() / srcWidth, dest.height() / srcHeight)
+        if (scale <= 0f) return
         val cropW = dest.width() / scale
         val cropH = dest.height() / scale
-        val srcLeft = ((srcWidth - cropW) / 2f).toInt().coerceAtLeast(0)
-        val srcTop = ((srcHeight - cropH) / 2f).toInt().coerceAtLeast(0)
+        val srcLeft = ((srcWidth - cropW) / 2f).toInt().coerceIn(0, bmp.width - 1)
+        val srcTop = ((srcHeight - cropH) / 2f).toInt().coerceIn(0, bmp.height - 1)
         val srcRect = Rect(
             srcLeft,
             srcTop,
-            (srcLeft + cropW).toInt().coerceAtMost(bmp.width),
-            (srcTop + cropH).toInt().coerceAtMost(bmp.height)
+            (srcLeft + cropW).toInt().coerceIn(srcLeft + 1, bmp.width),
+            (srcTop + cropH).toInt().coerceIn(srcTop + 1, bmp.height)
         )
 
         canvas.save()
@@ -605,7 +606,7 @@ class PageBitmapRenderer(private val context: Context) {
             textSize = 20f
             textAlign = Paint.Align.CENTER
         }
-        canvas.drawText("FINIS • ARCHIVED IN 3D", width / 2f, height * 0.84f, colophonPaint)
+        canvas.drawText("MEMORYBOOK • ARCHIVAL EDITION", width / 2f, height * 0.84f, colophonPaint)
         return bitmap
     }
 
@@ -615,7 +616,10 @@ class PageBitmapRenderer(private val context: Context) {
                 val resName = storagePath.removePrefix("drawable://")
                 val resId = context.resources.getIdentifier(resName, "drawable", context.packageName)
                 if (resId == 0) return null
-                val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                val opts = BitmapFactory.Options().apply {
+                    inJustDecodeBounds = true
+                    inScaled = false
+                }
                 BitmapFactory.decodeResource(context.resources, resId, opts)
                 val largest = max(opts.outWidth, opts.outHeight).coerceAtLeast(1)
                 var sample = 1
@@ -625,6 +629,7 @@ class PageBitmapRenderer(private val context: Context) {
                     resId,
                     BitmapFactory.Options().apply {
                         inSampleSize = sample
+                        inScaled = false
                         inPreferredConfig = Bitmap.Config.ARGB_8888
                     }
                 )

@@ -3,24 +3,25 @@ import { OrbitControls } from './vendor/OrbitControls.js';
 
 /**
  * Three.js SkinnedMesh 3D Photo Album Engine
- * Preserves authentic skeletal bone-chain page bending, glossy PBR paper materials,
- * hardcover boards, soft studio shadows, OrbitControls 3D space rotation, and interactive
- * drag/tap page curling bridged to native Android.
+ * Features:
+ * - World-space Z stacking & lift arcs (prevents back/turned page Z-inversion & spine detachment)
+ * - Exact monotonic skin weights at fore-edge vertices (no torn corner mesh)
+ * - Nested hardcover + symmetrical inner photo leaves (clean hardcover lip on all spreads)
+ * - Responsive aspect-aware studio camera framing (full open spread visible on portrait phones)
+ * - Clearcoat glossy printed photo paper lighting & soft desk shadow grounding
  */
 
 const PAGE_WIDTH = 1.28;
-const PAGE_HEIGHT = 1.71;
-const PAGE_DEPTH = 0.0045;
-const COVER_WIDTH = 1.33;
-const COVER_HEIGHT = 1.78;
+const PAGE_HEIGHT = 1.72;
+const PAGE_DEPTH = 0.0055;
+const COVER_WIDTH = 1.34;
+const COVER_HEIGHT = 1.79;
 const COVER_DEPTH = 0.022;
-const PAGE_SEGMENTS = 32;
+const PAGE_SEGMENTS = 36;
+const PAGE_HEIGHT_SEGMENTS = 10;
 
-const EASING_FACTOR = 0.55;
-const EASING_FACTOR_FOLD = 0.35;
-const INSIDE_CURVE_STRENGTH = 0.175;
-const OUTSIDE_CURVE_STRENGTH = 0.032;
-const TURNING_CURVE_STRENGTH = 0.095;
+const SHEET_SLOT_STEP = 0.0078;
+const COVER_CLEARANCE = 0.019;
 
 const container = document.getElementById('canvas-container');
 const loadingBadge = document.getElementById('loading-badge');
@@ -28,12 +29,11 @@ const loadingBadge = document.getElementById('loading-badge');
 const scene = new THREE.Scene();
 
 const camera = new THREE.PerspectiveCamera(
-  42,
+  44,
   window.innerWidth / Math.max(window.innerHeight, 1),
   0.05,
-  80
+  90
 );
-camera.position.set(0, 1.45, 3.85);
 
 const renderer = new THREE.WebGLRenderer({
   antialias: true,
@@ -45,88 +45,130 @@ renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.08;
+renderer.toneMappingExposure = 1.06;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 container.appendChild(renderer.domElement);
 
-// Studio Lighting for glossy paper highlights & natural shadow depth
-const ambientLight = new THREE.AmbientLight(0xfff4ea, 0.95);
+// Studio Lighting for glossy paper clearcoat highlights & natural gutter shadows
+const ambientLight = new THREE.AmbientLight(0xfff5ec, 0.92);
 scene.add(ambientLight);
 
-const hemiLight = new THREE.HemisphereLight(0xfff9f3, 0xcab5a0, 0.75);
+const hemiLight = new THREE.HemisphereLight(0xfffaf4, 0xcab49e, 0.72);
 scene.add(hemiLight);
 
-const keyLight = new THREE.DirectionalLight(0xfff6ed, 2.25);
-keyLight.position.set(2.4, 5.2, 3.6);
+const keyLight = new THREE.DirectionalLight(0xfff6ed, 2.15);
+keyLight.position.set(2.3, 4.4, 4.1);
 keyLight.castShadow = true;
 keyLight.shadow.mapSize.width = 2048;
 keyLight.shadow.mapSize.height = 2048;
-keyLight.shadow.camera.near = 1;
-keyLight.shadow.camera.far = 16;
-keyLight.shadow.camera.left = -3.4;
-keyLight.shadow.camera.right = 3.4;
-keyLight.shadow.camera.top = 3.4;
-keyLight.shadow.camera.bottom = -3.4;
-keyLight.shadow.bias = -0.0004;
-keyLight.shadow.normalBias = 0.015;
+keyLight.shadow.camera.near = 1.0;
+keyLight.shadow.camera.far = 14.0;
+keyLight.shadow.camera.left = -2.6;
+keyLight.shadow.camera.right = 2.6;
+keyLight.shadow.camera.top = 2.6;
+keyLight.shadow.camera.bottom = -2.6;
+keyLight.shadow.bias = -0.00035;
+keyLight.shadow.normalBias = 0.012;
 scene.add(keyLight);
 
-const fillLight = new THREE.DirectionalLight(0xeef5ff, 0.72);
-fillLight.position.set(-3.2, 2.8, 2.2);
+const fillLight = new THREE.DirectionalLight(0xeef5ff, 0.68);
+fillLight.position.set(-3.2, 2.6, 2.8);
 scene.add(fillLight);
 
-const rimLight = new THREE.SpotLight(0xffe6cc, 1.8, 12, Math.PI / 4, 0.5, 1.2);
-rimLight.position.set(0.2, 3.6, -2.8);
+const rimLight = new THREE.SpotLight(0xffe7cf, 1.5, 14, Math.PI / 4, 0.55, 1.1);
+rimLight.position.set(0.0, 3.8, -2.9);
 scene.add(rimLight);
 
-// Soft studio floor shadow plane
+// Grounded studio surface & soft shadow catcher directly under the book
+const FLOOR_Y = -COVER_HEIGHT * 0.5 - 0.14;
 const shadowPlaneGeo = new THREE.PlaneGeometry(36, 36);
 shadowPlaneGeo.rotateX(-Math.PI / 2);
 const shadowPlaneMat = new THREE.ShadowMaterial({
-  color: 0x2b1b12,
-  opacity: 0.22,
+  color: 0x2a1910,
+  opacity: 0.24,
 });
 const shadowPlane = new THREE.Mesh(shadowPlaneGeo, shadowPlaneMat);
-shadowPlane.position.y = -1.25;
+shadowPlane.position.y = FLOOR_Y;
 shadowPlane.receiveShadow = true;
 scene.add(shadowPlane);
 
-// Subtle warm wooden desk halo beneath the book
-const deskRingGeo = new THREE.CircleGeometry(2.6, 64);
+const deskRingGeo = new THREE.CircleGeometry(2.75, 64);
 deskRingGeo.rotateX(-Math.PI / 2);
 const deskRingMat = new THREE.MeshStandardMaterial({
-  color: 0xdcc7b1,
-  roughness: 0.85,
+  color: 0xdcc6af,
+  roughness: 0.88,
   metalness: 0.0,
   transparent: true,
-  opacity: 0.28,
+  opacity: 0.30,
 });
 const deskRing = new THREE.Mesh(deskRingGeo, deskRingMat);
-deskRing.position.y = -1.255;
+deskRing.position.y = FLOOR_Y - 0.004;
 deskRing.receiveShadow = true;
 scene.add(deskRing);
 
 // OrbitControls for 3D camera rotation, tilt, and zoom
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
-controls.dampingFactor = 0.065;
+controls.dampingFactor = 0.07;
 controls.enablePan = false;
-controls.minDistance = 2.05;
-controls.maxDistance = 6.8;
 controls.minPolarAngle = 0.12;
 controls.maxPolarAngle = Math.PI * 0.48;
-controls.target.set(0, -0.04, 0);
-controls.update();
+controls.target.set(0, -0.03, 0);
 
-// Root group for float + hover tilt
+function getBaseCameraDistance() {
+  const w = Math.max(window.innerWidth, 1);
+  const h = Math.max(window.innerHeight, 1);
+  const aspect = w / h;
+  camera.fov = aspect < 0.85 ? 46 : 40;
+  camera.aspect = aspect;
+  camera.updateProjectionMatrix();
+
+  const tanHalfV = Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5));
+  const tanHalfH = tanHalfV * aspect;
+
+  // Open hardcover span is ~2.74; fit 3.16 horizontally so full left & right pages never clip
+  const targetSpanX = aspect < 0.85 ? 3.14 : 3.35;
+  const targetSpanY = 2.38;
+
+  const distForWidth = (targetSpanX * 0.5) / Math.max(tanHalfH, 0.05);
+  const distForHeight = (targetSpanY * 0.5) / Math.max(tanHalfV, 0.05);
+  return Math.max(distForWidth, distForHeight, 3.7);
+}
+
+function applyCameraSpherical(yawDeg, pitchDeg, distance) {
+  const phi = THREE.MathUtils.degToRad(Math.max(8, Math.min(84, 90 - pitchDeg)));
+  const theta = THREE.MathUtils.degToRad(yawDeg);
+  const sph = new THREE.Spherical(distance, phi, theta);
+  const pos = new THREE.Vector3().setFromSpherical(sph).add(controls.target);
+  camera.position.copy(pos);
+  controls.update();
+}
+
+function updateResponsiveFraming(resetPosition = false) {
+  const baseDist = getBaseCameraDistance();
+  controls.minDistance = Math.max(1.9, baseDist * 0.42);
+  controls.maxDistance = Math.max(8.5, baseDist * 1.85);
+  if (resetPosition) {
+    applyCameraSpherical(-8, 28, baseDist);
+  } else {
+    const offset = camera.position.clone().sub(controls.target);
+    const clampedLen = THREE.MathUtils.clamp(offset.length(), controls.minDistance, controls.maxDistance);
+    offset.setLength(clampedLen);
+    camera.position.copy(controls.target).add(offset);
+    controls.update();
+  }
+}
+
+updateResponsiveFraming(true);
+
+// Root group for gentle studio presentation tilt + book assembly
 const bookStageGroup = new THREE.Group();
-bookStageGroup.rotation.x = -0.08;
+bookStageGroup.rotation.x = -0.06;
 scene.add(bookStageGroup);
 
 const bookPivotGroup = new THREE.Group();
 bookStageGroup.add(bookPivotGroup);
 
-// Spine bridge mesh for closed/open transition
 let spineMesh = null;
 
 // Texture cache & loader
@@ -152,27 +194,32 @@ function createFallbackTexture(label, bgHex = '#FAF5EC', textHex = '#2B1D16') {
 function loadPageTexture(url, fallbackLabel, fallbackBg) {
   const fallback = createFallbackTexture(fallbackLabel, fallbackBg);
   if (!url) return fallback;
+  const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   const tex = textureLoader.load(
     url,
     (loaded) => {
       loaded.colorSpace = THREE.SRGBColorSpace;
-      loaded.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+      loaded.generateMipmaps = true;
+      loaded.minFilter = THREE.LinearMipmapLinearFilter;
+      loaded.magFilter = THREE.LinearFilter;
+      loaded.anisotropy = maxAniso;
       loaded.needsUpdate = true;
     },
     undefined,
     () => {
-      // Fallback stays visible if load fails
+      // Retain fallback silently on error
     }
   );
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = maxAniso;
   return tex;
 }
 
-// Build rigged SkinnedMesh geometry for a page or cover
-function buildRiggedSheetGeometry(width, height, depth, segments) {
+// Build rigged SkinnedMesh geometry with exact monotonic skin weights (no fore-edge wrapping)
+function buildRiggedSheetGeometry(width, height, depth, segments, heightSegments) {
   const segmentWidth = width / segments;
-  const geometry = new THREE.BoxGeometry(width, height, depth, segments, 2, 1);
-  // Shift origin from center to left spine edge (x = 0)
+  const geometry = new THREE.BoxGeometry(width, height, depth, segments, heightSegments, 1);
+  // Shift spine hinge origin to x = 0
   geometry.translate(width / 2, 0, 0);
 
   const posAttr = geometry.attributes.position;
@@ -183,11 +230,15 @@ function buildRiggedSheetGeometry(width, height, depth, segments) {
   for (let i = 0; i < posAttr.count; i++) {
     vertex.fromBufferAttribute(posAttr, i);
     const x = Math.max(0, vertex.x);
-    const rawIdx = Math.floor(x / segmentWidth);
-    const skinIdx = Math.min(rawIdx, segments - 1);
-    const nextIdx = Math.min(skinIdx + 1, segments);
-    const weightNext = Math.min(1, Math.max(0, (x % segmentWidth) / segmentWidth));
-    const weightCurr = 1 - weightNext;
+    const floatIdx = THREE.MathUtils.clamp(x / segmentWidth, 0, segments);
+    let skinIdx = Math.floor(floatIdx);
+    let weightNext = floatIdx - skinIdx;
+    if (skinIdx >= segments) {
+      skinIdx = segments - 1;
+      weightNext = 1.0;
+    }
+    const nextIdx = skinIdx + 1;
+    const weightCurr = 1.0 - weightNext;
 
     skinIndexes.push(skinIdx, nextIdx, 0, 0);
     skinWeights.push(weightCurr, weightNext, 0, 0);
@@ -197,6 +248,29 @@ function buildRiggedSheetGeometry(width, height, depth, segments) {
   geometry.setAttribute('skinWeight', new THREE.Float32BufferAttribute(skinWeights, 4));
   return { geometry, segmentWidth };
 }
+
+// Precompute smooth C2 open-book archival paper arch slope profile (Z >= 0 everywhere, flat fore-edge)
+function buildArchSlopeProfile(segments, segmentWidth) {
+  const MAX_ARCH_HEIGHT = 0.115;
+  const heights = [];
+  for (let i = 0; i <= segments; i++) {
+    const u = i / segments;
+    // Exact C2 pillow arch: max = 1.0 at u = 1/3, zero slope & zero height at u = 1.0
+    const h = MAX_ARCH_HEIGHT * 6.75 * u * (1 - u) * (1 - u);
+    heights.push(h);
+  }
+  const slopes = [0];
+  for (let i = 1; i <= segments; i++) {
+    const dz = heights[i] - heights[i - 1];
+    slopes.push(Math.atan2(dz, segmentWidth));
+  }
+  return slopes;
+}
+
+const PAPER_ARCH_SLOPES = buildArchSlopeProfile(
+  PAGE_SEGMENTS,
+  PAGE_WIDTH / PAGE_SEGMENTS
+);
 
 class BookSheet {
   constructor({
@@ -214,7 +288,7 @@ class BookSheet {
     this.isCover = isFrontCover || isBackCover;
     this.isFrontCover = isFrontCover;
     this.isBackCover = isBackCover;
-    this.progress = 0; // 0 = right side (closed/unread), 1 = left side (flipped/read)
+    this.progress = 0; // 0 = right stack, 1 = left stack
     this.prevTargetOpened = 0;
     this.flipDirection = 1;
 
@@ -222,39 +296,62 @@ class BookSheet {
     const height = this.isCover ? COVER_HEIGHT : PAGE_HEIGHT;
     const depth = this.isCover ? COVER_DEPTH : PAGE_DEPTH;
     const segments = this.isCover ? 4 : PAGE_SEGMENTS;
+    const heightSegments = this.isCover ? 2 : PAGE_HEIGHT_SEGMENTS;
 
-    const { geometry, segmentWidth } = buildRiggedSheetGeometry(width, height, depth, segments);
+    const { geometry, segmentWidth } = buildRiggedSheetGeometry(
+      width,
+      height,
+      depth,
+      segments,
+      heightSegments
+    );
     this.segmentWidth = segmentWidth;
+    this.segments = segments;
 
     const edgeColor = this.isCover
-      ? new THREE.Color(coverColorHex || '#D8CFC2')
-      : new THREE.Color('#EFE9DF');
+      ? new THREE.Color(coverColorHex || '#D8CFC2').multiplyScalar(0.92)
+      : new THREE.Color('#EFE8DC');
 
     const frontTex = loadPageTexture(frontUrl, title || 'Memory Book', coverColorHex || '#FAF5EC');
     const backTex = loadPageTexture(backUrl, 'Memory', '#FAF5EC');
 
     const edgeMat = new THREE.MeshStandardMaterial({
       color: edgeColor,
-      roughness: this.isCover ? 0.65 : 0.85,
+      roughness: this.isCover ? 0.62 : 0.86,
       metalness: 0.02,
     });
 
-    const frontMat = new THREE.MeshStandardMaterial({
-      map: frontTex,
-      roughness: isFrontCover ? 0.48 : 0.24,
-      metalness: 0.04,
-      emissive: new THREE.Color(0x110c08),
-      emissiveIntensity: 0.03,
-    });
+    const frontMat = this.isCover
+      ? new THREE.MeshStandardMaterial({
+          map: frontTex,
+          roughness: 0.54,
+          metalness: 0.03,
+        })
+      : new THREE.MeshPhysicalMaterial({
+          map: frontTex,
+          roughness: 0.24,
+          metalness: 0.02,
+          clearcoat: 0.42,
+          clearcoatRoughness: 0.18,
+          reflectivity: 0.45,
+        });
 
-    const backMat = new THREE.MeshStandardMaterial({
-      map: backTex,
-      roughness: isBackCover ? 0.48 : 0.24,
-      metalness: 0.04,
-      emissive: new THREE.Color(0x110c08),
-      emissiveIntensity: 0.03,
-    });
+    const backMat = this.isCover
+      ? new THREE.MeshStandardMaterial({
+          map: backTex,
+          roughness: 0.54,
+          metalness: 0.03,
+        })
+      : new THREE.MeshPhysicalMaterial({
+          map: backTex,
+          roughness: 0.24,
+          metalness: 0.02,
+          clearcoat: 0.42,
+          clearcoatRoughness: 0.18,
+          reflectivity: 0.45,
+        });
 
+    // BoxGeometry material faces: [+X, -X, +Y, -Y, +Z (front), -Z (back)]
     this.materials = [edgeMat, edgeMat, edgeMat, edgeMat, frontMat, backMat];
 
     const bones = [];
@@ -280,8 +377,12 @@ class BookSheet {
     this.mesh.bind(this.skeleton);
     this.mesh.userData = { sheetIndex: index };
 
-    this.group = new THREE.Group();
-    this.group.add(this.mesh);
+    // Nested hierarchy: pivotGroup controls WORLD spine (X, Z) outside Y hinge rotation
+    this.hingeGroup = new THREE.Group();
+    this.hingeGroup.add(this.mesh);
+
+    this.pivotGroup = new THREE.Group();
+    this.pivotGroup.add(this.hingeGroup);
   }
 
   snapToState(opened) {
@@ -297,39 +398,83 @@ class BookSheet {
     }
 
     let targetProgress = isOpened;
-    let speed = 5.4;
+    let speed = 5.6;
 
     if (activeDrag && activeDrag.sheetIndex === this.index) {
-      targetProgress = THREE.MathUtils.clamp(activeDrag.progress, 0.02, 0.98);
-      speed = 16.0;
+      targetProgress = THREE.MathUtils.clamp(activeDrag.progress, 0.015, 0.985);
+      speed = 18.0;
     }
 
     const t = 1 - Math.exp(-speed * delta);
     this.progress += (targetProgress - this.progress) * t;
 
-    const p = this.progress; // 0 (right) -> 1 (left)
-    const isBookOpen = delayedPage > 0 && delayedPage < this.totalSheets;
-
-    // Slight cradle lift when book is open flat on table
-    const restRightAngle = isBookOpen ? -0.10 - this.index * 0.012 : 0;
-    const restLeftAngle = isBookOpen
-      ? -Math.PI + 0.10 + (this.totalSheets - 1 - this.index) * 0.012
-      : -Math.PI;
-
-    // Smooth cubic-style ease for base spine angle
-    const hingeAngle = THREE.MathUtils.lerp(restRightAngle, restLeftAngle, p);
-
-    // Turning curve intensity peaks mid-flip (sin(p * PI))
+    const p = this.progress; // 0 = right stack, 1 = left stack
+    const N = this.totalSheets;
+    const innerCount = Math.max(1, N - 2);
+    const isBookOpen = delayedPage > 0 && delayedPage < N;
     const midTurn = Math.sin(p * Math.PI);
 
-    // Dynamic Z stacking so pages rest neatly on left and right blocks without Z-fighting
-    const rightDepth = -this.index * (PAGE_DEPTH + 0.0022);
-    const leftDepth = -(this.totalSheets - 1 - this.index) * (PAGE_DEPTH + 0.0022);
-    const liftZ = midTurn * 0.055;
-    this.mesh.position.z = THREE.MathUtils.lerp(rightDepth, leftDepth, p) + liftZ;
+    // 1. World-space Z stacking height (strictly monotonic: top visible sheet ALWAYS highest Z)
+    let rightZ = 0;
+    let leftZ = 0;
 
-    this.group.rotation.y = hingeAngle;
+    if (this.isFrontCover) {
+      rightZ = COVER_CLEARANCE + innerCount * SHEET_SLOT_STEP + COVER_CLEARANCE * 0.75;
+      leftZ = 0;
+    } else if (this.isBackCover) {
+      rightZ = 0;
+      leftZ = COVER_CLEARANCE + innerCount * SHEET_SLOT_STEP + COVER_CLEARANCE * 0.75;
+    } else {
+      // Inner sheets: index 1..(N-2)
+      // Right stack: index 1 is top, index N-2 is directly above back cover
+      const rightSlot = Math.max(0, (N - 2) - this.index);
+      rightZ = COVER_CLEARANCE + rightSlot * SHEET_SLOT_STEP;
+      // Left stack: index 1 is directly above front cover, index N-2 is top
+      const leftSlot = Math.max(0, this.index - 1);
+      leftZ = COVER_CLEARANCE + leftSlot * SHEET_SLOT_STEP;
+    }
 
+    const maxStackZ = COVER_CLEARANCE + innerCount * SHEET_SLOT_STEP;
+    // Lift turning sheet cleanly ABOVE both stacks in WORLD +Z throughout entire 0..1 sweep
+    const arcLiftZ = midTurn * (maxStackZ * 0.55 + 0.095);
+    this.pivotGroup.position.z = THREE.MathUtils.lerp(rightZ, leftZ, p) + arcLiftZ;
+
+    // 2. Spine gutter horizontal spacing (separates left/right boards cleanly without gap or piercing)
+    let rightX = 0;
+    let leftX = 0;
+    if (!isBookOpen) {
+      rightX = 0;
+      leftX = 0;
+    } else if (this.isFrontCover) {
+      rightX = 0.024;
+      leftX = -0.028;
+    } else if (this.isBackCover) {
+      rightX = 0.028;
+      leftX = -0.024;
+    } else {
+      const ratio = (this.index - 1) / Math.max(1, innerCount - 1);
+      rightX = 0.010 + (1 - ratio) * 0.006;
+      leftX = -0.010 - ratio * 0.006;
+    }
+    this.pivotGroup.position.x = THREE.MathUtils.lerp(rightX, leftX, p);
+
+    // 3. Base hinge rotation (Right ~ 0 -> Left ~ -PI; outer covers rest flattest on desk)
+    let restRightAngle = 0;
+    let restLeftAngle = -Math.PI;
+    if (isBookOpen) {
+      if (this.isCover) {
+        restRightAngle = -0.014;
+        restLeftAngle = -Math.PI + 0.014;
+      } else {
+        const rightOrder = Math.max(0, (N - 2) - this.index);
+        const leftOrder = Math.max(0, this.index - 1);
+        restRightAngle = -0.024 - rightOrder * 0.0028;
+        restLeftAngle = -Math.PI + 0.024 + leftOrder * 0.0028;
+      }
+    }
+    this.hingeGroup.rotation.y = THREE.MathUtils.lerp(restRightAngle, restLeftAngle, p);
+
+    // 4. Skeletal bone bending (rigid covers, smoothly arched & curling glossy inner sheets)
     const bones = this.bones;
     const nBones = bones.length;
 
@@ -341,27 +486,39 @@ class BookSheet {
       return;
     }
 
-    // Distribute natural S-curve across inner bones (1..nBones-1)
-    const dir = activeDrag && activeDrag.sheetIndex === this.index
+    // Surface proximity ensures top visible sheets have fuller pillow arch than buried sheets below
+    const distFromActive = isOpened
+      ? Math.max(0, (delayedPage - 1) - this.index)
+      : Math.max(0, this.index - delayedPage);
+    const stackArchScale = isBookOpen
+      ? THREE.MathUtils.lerp(1.0, 0.42, Math.min(1, distFromActive / Math.max(1, innerCount)))
+      : 0;
+    const archAmp = stackArchScale * (1 - midTurn * 0.78);
+
+    // Side direction: +1 on Right (-slope tilts toward +Z_world), -1 on Left (+slope tilts toward +Z_world)
+    // Wait: rotation.y(-slope) lifts Right toward +Z_world; rotation.y(+slope) lifts Left toward +Z_world
+    const restSign = THREE.MathUtils.lerp(-1, 1, p);
+
+    const dragDir = activeDrag && activeDrag.sheetIndex === this.index
       ? (activeDrag.deltaX < 0 ? 1 : -1)
       : this.flipDirection;
 
+    let prevTotalYaw = 0;
     for (let i = 1; i < nBones; i++) {
-      const u = i / (nBones - 1); // 0 near spine -> 1 at outer page edge
+      const u = i / (nBones - 1);
 
-      // Resting open-book arch: lifts near gutter then relaxes gracefully toward page edge
-      let restBoneAngle = 0;
-      if (isBookOpen) {
-        const archShape = Math.sin(u * Math.PI * 1.45 - 0.15) * 0.014;
-        restBoneAngle = THREE.MathUtils.lerp(-archShape, archShape, p);
-      }
+      // Cumulative desired arch angle at bone i
+      const restAngleAtI = restSign * PAPER_ARCH_SLOPES[i] * archAmp;
 
-      // Dynamic page curl during flip: flexible paper trails behind sweep & corners lift
-      const curlWave = Math.sin(u * Math.PI * 0.92) * 0.038 * midTurn * dir;
-      const cornerTwist = Math.sin(u * Math.PI) * 0.012 * midTurn * dir;
+      // Smooth trailing aerodynamic curl mid-turn (bounded max bend so page never coils on itself)
+      const curlAngleAtI = dragDir * midTurn * 0.36 * Math.sin(u * Math.PI * 0.72);
 
-      bones[i].rotation.y = restBoneAngle + curlWave;
-      bones[i].rotation.x = cornerTwist;
+      const desiredTotalYaw = restAngleAtI + curlAngleAtI;
+      bones[i].rotation.y = desiredTotalYaw - prevTotalYaw;
+      prevTotalYaw = desiredTotalYaw;
+
+      // Subtle corner lift twist during active flip
+      bones[i].rotation.x = dragDir * midTurn * 0.0085 * Math.sin(u * Math.PI);
     }
   }
 
@@ -377,8 +534,9 @@ class BookSheet {
 // Engine state
 let albumState = null;
 let sheets = [];
-let targetPage = 1; // 0 = closed front cover, 1..totalSheets = open spreads
-let delayedPage = 1;
+let totalAlbumSpreads = 1;
+let targetPage = 2; // 0 = closed cover, 1 = front flyleaf, 2.. = Spread 0..
+let delayedPage = 2;
 let isOrbitMode = false;
 let lastNotifiedSpread = -1;
 let lastPageStepTime = performance.now();
@@ -409,7 +567,7 @@ setControlsOrbit(false);
 
 function clearBookMeshes() {
   sheets.forEach((s) => {
-    bookPivotGroup.remove(s.group);
+    bookPivotGroup.remove(s.pivotGroup);
     s.dispose();
   });
   sheets = [];
@@ -426,61 +584,60 @@ function buildBookFromAlbum(album) {
   albumState = album;
 
   const totalPages = album.pages ? album.pages.length : 0;
+  totalAlbumSpreads = Math.max(1, Math.ceil(totalPages / 2));
+
+  const endpaper = album.endpaperUrl || album.backCoverUrl;
   const sheetSpecs = [];
 
-  // Sheet 0: Hardcover Front Board + Page 1 (left side of first spread)
-  const firstPage = totalPages > 0 ? album.pages[0] : null;
+  // Sheet 0: Front Hardcover Board (oversized rim framing inner paper block)
   sheetSpecs.push({
     frontUrl: album.coverUrl,
-    backUrl: firstPage ? firstPage.url : album.endpaperUrl || album.backCoverUrl,
+    backUrl: endpaper,
     isFrontCover: true,
     isBackCover: false,
   });
 
-  // Inner pages paired front/back cleanly
-  let idx = 1;
-  while (idx < totalPages) {
-    const frontPage = album.pages[idx];
-    const backPage = idx + 1 < totalPages ? album.pages[idx + 1] : null;
-    const isFinalPhoto = backPage == null;
-    sheetSpecs.push({
-      frontUrl: frontPage.url,
-      backUrl: backPage ? backPage.url : album.backCoverUrl,
-      isFrontCover: false,
-      isBackCover: isFinalPhoto,
-    });
-    idx += 2;
-  }
+  // Sheet 1: Front Flyleaf / First Spread Left Page (ensures Spread 0 Left is thin curved photo paper!)
+  sheetSpecs.push({
+    frontUrl: endpaper,
+    backUrl: totalPages > 0 ? album.pages[0].url : endpaper,
+    isFrontCover: false,
+    isBackCover: false,
+  });
 
-  // If totalPages was odd (or 0), append clean Back Hardcover board
-  if (sheetSpecs.length === 1 || !sheetSpecs[sheetSpecs.length - 1].isBackCover) {
+  // Spread sheets pairing [pages[2s+1] (front/Right) | pages[2s+2] (back/Left)]
+  for (let s = 0; s < totalAlbumSpreads; s++) {
+    const rightIdx = 2 * s + 1;
+    const nextLeftIdx = 2 * s + 2;
+    const frontUrl = rightIdx < totalPages ? album.pages[rightIdx].url : endpaper;
+    const backUrl = nextLeftIdx < totalPages ? album.pages[nextLeftIdx].url : endpaper;
     sheetSpecs.push({
-      frontUrl: album.endpaperUrl || album.backCoverUrl,
-      backUrl: album.backCoverUrl,
+      frontUrl,
+      backUrl,
       isFrontCover: false,
-      isBackCover: true,
+      isBackCover: false,
     });
   }
 
-  // Curved leather/linen spine mesh
-  const spineGeo = new THREE.CylinderGeometry(
-    0.045,
-    0.045,
-    COVER_HEIGHT,
-    18,
-    1,
-    false,
-    Math.PI * 0.5,
-    Math.PI
-  );
+  // Sheet Last: Back Hardcover Board (oversized rim framing right inner paper block)
+  sheetSpecs.push({
+    frontUrl: endpaper,
+    backUrl: album.backCoverUrl,
+    isFrontCover: false,
+    isBackCover: true,
+  });
+
+  // Clean recessed cloth/leather spine strip tucked behind cover hinges (never pierces open gutter)
+  const spineGeo = new THREE.BoxGeometry(0.068, COVER_HEIGHT, 0.016, 4, 2, 1);
   const spineMat = new THREE.MeshStandardMaterial({
     color: new THREE.Color(album.spineHex || '#8C6D4F'),
-    roughness: 0.62,
-    metalness: 0.04,
+    roughness: 0.58,
+    metalness: 0.03,
   });
   spineMesh = new THREE.Mesh(spineGeo, spineMat);
   spineMesh.castShadow = true;
   spineMesh.receiveShadow = true;
+  spineMesh.position.set(0, 0, -0.012);
   bookPivotGroup.add(spineMesh);
 
   sheetSpecs.forEach((spec, i) => {
@@ -494,14 +651,14 @@ function buildBookFromAlbum(album) {
       isBackCover: spec.isBackCover,
       title: album.title,
     });
-    bookPivotGroup.add(sheet.group);
+    bookPivotGroup.add(sheet.pivotGroup);
     sheets.push(sheet);
   });
 
-  const maxPage = Math.max(1, sheets.length);
   const desiredSpread = album.initialSpread != null ? album.initialSpread : 0;
-  // Spread 0 opens Sheet 0 -> targetPage 1 so user immediately sees open 3D book spread
-  targetPage = THREE.MathUtils.clamp(desiredSpread + 1, 0, Math.max(1, sheets.length - 1));
+  const clampedSpread = THREE.MathUtils.clamp(desiredSpread, 0, totalAlbumSpreads - 1);
+  // Spread s corresponds to targetPage = s + 2 (so Sheet 0 + Sheet 1 sit left, Sheet 2+ sit right)
+  targetPage = THREE.MathUtils.clamp(clampedSpread + 2, 2, Math.max(2, sheets.length - 1));
   delayedPage = targetPage;
 
   sheets.forEach((sheet, i) => {
@@ -515,7 +672,7 @@ function buildBookFromAlbum(album) {
 }
 
 function notifySpreadChanged() {
-  const currentSpread = Math.max(0, targetPage - 1);
+  const currentSpread = THREE.MathUtils.clamp(targetPage - 2, 0, totalAlbumSpreads - 1);
   if (currentSpread !== lastNotifiedSpread) {
     lastNotifiedSpread = currentSpread;
     if (window.AndroidBookBridge && window.AndroidBookBridge.onSpreadChanged) {
@@ -556,10 +713,15 @@ renderer.domElement.addEventListener('pointerdown', (e) => {
 
   if (hits.length > 0) {
     const hitSheetIdx = hits[0].object.userData.sheetIndex;
-    const isRightPage = hits[0].point.x >= 0;
-    const sheetToCurl = isRightPage
-      ? Math.min(targetPage, sheets.length - 1)
-      : Math.max(targetPage - 1, 0);
+    const localHit = bookPivotGroup.worldToLocal(hits[0].point.clone());
+    const isRightPage = hitSheetIdx >= targetPage || (targetPage === 0) || (localHit.x >= 0 && targetPage < sheets.length);
+
+    let sheetToCurl;
+    if (isRightPage) {
+      sheetToCurl = Math.min(targetPage, sheets.length - 1);
+    } else {
+      sheetToCurl = Math.max(targetPage - 1, 0);
+    }
 
     activePointer = {
       pointerId: e.pointerId,
@@ -588,15 +750,14 @@ renderer.domElement.addEventListener('pointermove', (e) => {
   }
 
   if (activePointer.curlSheetIndex >= 0 && Math.abs(dx) > 10) {
-    const span = Math.max(window.innerWidth * 0.48, 140);
-    // Right page dragged left -> progress 0..1; Left page dragged right -> progress 1..0
+    const span = Math.max(window.innerWidth * 0.45, 130);
     const rawProgress = activePointer.startedOpened
       ? 1 - Math.max(0, dx) / span
       : Math.max(0, -dx) / span;
 
     activeDrag = {
       sheetIndex: activePointer.curlSheetIndex,
-      progress: THREE.MathUtils.clamp(rawProgress, 0.02, 0.98),
+      progress: THREE.MathUtils.clamp(rawProgress, 0.015, 0.985),
       deltaX: dx,
     };
   }
@@ -606,18 +767,19 @@ function handlePointerEnd(e) {
   if (!activePointer || e.pointerId !== activePointer.pointerId) return;
 
   const dx = e.clientX - activePointer.startX;
+  const maxPhotoPage = totalAlbumSpreads + 1;
   if (activeDrag) {
-    if (!activePointer.startedOpened && dx < -48) {
-      goToPage(targetPage + 1, true);
-    } else if (activePointer.startedOpened && dx > 48) {
-      goToPage(targetPage - 1, true);
+    if (!activePointer.startedOpened && dx < -44 && targetPage < maxPhotoPage) {
+      goToPage(targetPage < 2 ? 2 : targetPage + 1, true);
+    } else if (activePointer.startedOpened && dx > 44) {
+      goToPage(targetPage <= 2 ? 0 : targetPage - 1, true);
     }
     activeDrag = null;
   } else if (!activePointer.moved && activePointer.hitSheetIndex >= 0) {
-    if (activePointer.isRightSide) {
-      goToPage(targetPage + 1, true);
-    } else {
-      goToPage(targetPage - 1, true);
+    if (activePointer.isRightSide && targetPage < maxPhotoPage) {
+      goToPage(targetPage < 2 ? 2 : targetPage + 1, true);
+    } else if (!activePointer.isRightSide) {
+      goToPage(targetPage <= 2 ? 0 : targetPage - 1, true);
     }
   }
   activePointer = null;
@@ -631,9 +793,8 @@ renderer.domElement.addEventListener('pointercancel', () => {
 
 // Resize handling
 window.addEventListener('resize', () => {
-  camera.aspect = window.innerWidth / Math.max(window.innerHeight, 1);
-  camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
+  updateResponsiveFraming(false);
 });
 
 // Smooth render loop
@@ -646,7 +807,8 @@ function animate() {
 
   if (Math.abs(delayedPage - targetPage) > 0.01) {
     const now = performance.now();
-    const timeout = Math.abs(targetPage - delayedPage) > 2 ? 75 : 150;
+    const gap = Math.abs(targetPage - delayedPage);
+    const timeout = gap > 2 ? 70 : 120;
     if (now - lastPageStepTime > timeout) {
       lastPageStepTime = now;
       if (targetPage > delayedPage) {
@@ -657,15 +819,26 @@ function animate() {
     }
   }
 
-  // Gentle studio presentation float + automatic spine centering (closed vs open)
-  bookStageGroup.position.y = Math.sin(elapsed * 1.1) * 0.022;
+  // Grounded gentle studio presentation breathing + automatic spine centering (closed vs open)
+  bookStageGroup.position.y = Math.sin(elapsed * 1.0) * 0.010;
   const centerShiftX =
     delayedPage === 0
-      ? -PAGE_WIDTH * 0.52
+      ? -COVER_WIDTH * 0.5
       : delayedPage >= sheets.length
-        ? PAGE_WIDTH * 0.52
+        ? COVER_WIDTH * 0.5
         : 0;
-  bookPivotGroup.position.x += (centerShiftX - bookPivotGroup.position.x) * 0.1;
+  bookPivotGroup.position.x += (centerShiftX - bookPivotGroup.position.x) * 0.12;
+
+  // Adjust spine bridge cleanly when open vs closed
+  if (spineMesh) {
+    const isBookOpen = delayedPage > 0 && delayedPage < sheets.length;
+    const targetSpineScaleX = isBookOpen ? 1.0 : 0.45;
+    const targetSpineX = isBookOpen ? 0 : (delayedPage === 0 ? -0.012 : 0.012);
+    const targetSpineZ = isBookOpen ? -0.014 : 0.025;
+    spineMesh.scale.x += (targetSpineScaleX - spineMesh.scale.x) * 0.15;
+    spineMesh.position.x += (targetSpineX - spineMesh.position.x) * 0.15;
+    spineMesh.position.z += (targetSpineZ - spineMesh.position.z) * 0.15;
+  }
 
   for (let i = 0; i < sheets.length; i++) {
     sheets[i].update(delta, delayedPage, activeDrag);
@@ -695,13 +868,17 @@ window.MemoryBook3D = {
     buildBookFromAlbum(album);
   },
   turnNext() {
-    goToPage(targetPage + 1, true);
+    const maxPhotoPage = totalAlbumSpreads + 1;
+    if (targetPage < maxPhotoPage) {
+      goToPage(targetPage < 2 ? 2 : targetPage + 1, true);
+    }
   },
   turnPrevious() {
-    goToPage(targetPage - 1, true);
+    goToPage(targetPage <= 2 ? 0 : targetPage - 1, true);
   },
   goToSpread(spreadIndex) {
-    goToPage(spreadIndex + 1, false);
+    const clampedSpread = THREE.MathUtils.clamp(spreadIndex, 0, totalAlbumSpreads - 1);
+    goToPage(clampedSpread + 2, false);
   },
   closeCover() {
     goToPage(0, true);
@@ -709,17 +886,18 @@ window.MemoryBook3D = {
   setOrbitMode(enabled) {
     setControlsOrbit(enabled);
   },
-  setCameraPreset(yawDeg, pitchDeg, distance = 3.85) {
-    const phi = THREE.MathUtils.degToRad(Math.max(8, Math.min(84, 90 - pitchDeg)));
-    const theta = THREE.MathUtils.degToRad(yawDeg);
-    const sph = new THREE.Spherical(distance, phi, theta);
-    const pos = new THREE.Vector3().setFromSpherical(sph).add(controls.target);
-    camera.position.copy(pos);
-    controls.update();
+  setCameraPreset(yawDeg, pitchDeg, zoom = 1.0) {
+    const baseDist = getBaseCameraDistance();
+    const clampedZoom = THREE.MathUtils.clamp(zoom || 1.0, 0.55, 2.2);
+    applyCameraSpherical(yawDeg, pitchDeg, baseDist / clampedZoom);
   },
   adjustZoom(factor) {
     const offset = camera.position.clone().sub(controls.target);
-    const newLen = THREE.MathUtils.clamp(offset.length() / factor, 2.05, 6.8);
+    const newLen = THREE.MathUtils.clamp(
+      offset.length() / factor,
+      controls.minDistance,
+      controls.maxDistance
+    );
     offset.setLength(newLen);
     camera.position.copy(controls.target).add(offset);
     controls.update();

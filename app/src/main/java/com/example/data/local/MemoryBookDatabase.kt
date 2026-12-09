@@ -28,7 +28,9 @@ abstract class MemoryBookDatabase : RoomDatabase() {
                     context.applicationContext,
                     MemoryBookDatabase::class.java,
                     "memory_book_3d.db"
-                ).build().also { INSTANCE = it }
+                ).fallbackToDestructiveMigration(dropAllTables = true)
+                    .build()
+                    .also { INSTANCE = it }
             }
         }
     }

@@ -118,4 +118,14 @@ interface MemoryBookDao {
         deletePagesForBook(bookId)
         insertPages(newPages)
     }
+
+    @Transaction
+    suspend fun insertBookWithPages(book: BookEntity, pagesBuilder: (Long) -> List<BookPageEntity>): Long {
+        val id = insertBook(book)
+        val built = pagesBuilder(id)
+        if (built.isNotEmpty()) {
+            insertPages(built)
+        }
+        return id
+    }
 }

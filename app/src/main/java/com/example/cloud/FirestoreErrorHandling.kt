@@ -19,8 +19,7 @@ fun handleFirestoreError(
     operationType: OperationType,
     path: String?
 ) {
-    val auth = Firebase.auth
-    val user = auth.currentUser
+    val user = runCatching { Firebase.auth.currentUser }.getOrNull()
     val code = (error as? FirebaseFirestoreException)?.code?.name ?: error::class.java.simpleName
     val payload = buildString {
         append('{')

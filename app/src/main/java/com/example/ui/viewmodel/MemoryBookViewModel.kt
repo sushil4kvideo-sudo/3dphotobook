@@ -93,8 +93,10 @@ class MemoryBookViewModel(application: Application) : AndroidViewModel(applicati
     )
 
     init {
-        viewModelScope.launch {
-            repository.ensureStarterBooksSeeded()
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching {
+                repository.ensureStarterBooksSeeded()
+            }
         }
     }
 

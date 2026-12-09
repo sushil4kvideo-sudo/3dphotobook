@@ -250,7 +250,7 @@ class MemoryBookRepository(
         photos: List<PhotoEntity>,
         coverPhoto: PhotoEntity?
     ): Long {
-        val bookId = dao.insertBook(
+        return dao.insertBookWithPages(
             BookEntity(
                 title = title,
                 subtitle = subtitle,
@@ -262,10 +262,9 @@ class MemoryBookRepository(
                 showCoverArtwork = true,
                 lastOpenedSpread = 0
             )
-        )
-        val pages = buildSpreadPages(bookId, title, photos)
-        dao.insertPages(pages)
-        return bookId
+        ) { bookId ->
+            buildSpreadPages(bookId, title, photos)
+        }
     }
 
     private fun buildSpreadPages(
