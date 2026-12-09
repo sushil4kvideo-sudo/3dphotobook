@@ -7,6 +7,7 @@ import com.example.data.model.BookPageEntity
 import com.example.data.model.CoverStyle
 import com.example.data.model.PageLayoutType
 import com.example.data.model.PhotoEntity
+import com.example.data.model.photoIdList
 import com.example.data.repository.MemoryBookRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
