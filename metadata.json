@@ -1,0 +1,6 @@
+{
+  "name": "MemoryBook 3D",
+  "description": "Realistic 3D hardcover photo albums organized automatically by year and location with interactive OpenGL page curling.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

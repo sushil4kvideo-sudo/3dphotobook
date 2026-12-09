@@ -49,15 +49,22 @@ private const val ROUTE_BOOKSHELF = "bookshelf"
 private const val ROUTE_READER = "reader/{bookId}"
 
 private fun requiredPhotoPermissions(): Array<String> = when {
-    Build.VERSION.SDK_INT >= 34 -> arrayOf(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED)
+    Build.VERSION.SDK_INT >= 34 -> arrayOf(
+        Manifest.permission.READ_MEDIA_IMAGES,
+        Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED
+    )
     Build.VERSION.SDK_INT >= 33 -> arrayOf(Manifest.permission.READ_MEDIA_IMAGES)
     else -> arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
 }
+
 private fun hasPhotoLibraryPermission(context: Context): Boolean = when {
-    Build.VERSION.SDK_INT >= 34 -> ContextCompat.checkSelfPermission(context, Manifest.permission.READ_MEDIA_IMAGES) == PackageManager.PERMISSION_GRANTED ||
-        ContextCompat.checkSelfPermission(context, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED) == PackageManager.PERMISSION_GRANTED
-    Build.VERSION.SDK_INT >= 33 -> ContextCompat.checkSelfPermission(context, Manifest.permission.READ_MEDIA_IMAGES) == PackageManager.PERMISSION_GRANTED
-    else -> ContextCompat.checkSelfPermission(context, Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
+    Build.VERSION.SDK_INT >= 34 ->
+        ContextCompat.checkSelfPermission(context, Manifest.permission.READ_MEDIA_IMAGES) == PackageManager.PERMISSION_GRANTED ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED) == PackageManager.PERMISSION_GRANTED
+    Build.VERSION.SDK_INT >= 33 ->
+        ContextCompat.checkSelfPermission(context, Manifest.permission.READ_MEDIA_IMAGES) == PackageManager.PERMISSION_GRANTED
+    else ->
+        ContextCompat.checkSelfPermission(context, Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
 }
 
 class MainActivity : ComponentActivity() {
@@ -65,53 +72,44 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            MemoryBookTheme {
-                MemoryBookApp()
-            }
+            MemoryBookTheme { MemoryBookApp() }
         }
     }
 }
 
 @Composable
-fun MemoryBookApp(
-    viewModel: MemoryBookViewModel = viewModel()
-) {
+fun MemoryBookApp(viewModel: MemoryBookViewModel = viewModel()) {
     val context = LocalContext.current
     val navController = rememberNavController()
     val bookshelfState by viewModel.bookshelfState.collectAsStateWithLifecycle()
     val allPhotos by viewModel.allPhotos.collectAsStateWithLifecycle()
     val initialUser = remember(context) { safeFirebaseAuth(context)?.currentUser }
-    val currentUser by remember(context) {
-        safeCurrentUserFlow(context)
-    }.collectAsStateWithLifecycle(initialValue = initialUser)
+    val currentUser by remember(context) { safeCurrentUserFlow(context) }
+        .collectAsStateWithLifecycle(initialValue = initialUser)
 
     var pendingTargetBookIdForPicker by remember { mutableStateOf<Long?>(null) }
     var showCreateBookSheet by remember { mutableStateOf(false) }
     var showCloudSyncSheet by remember { mutableStateOf(false) }
+
     val multiPhotoPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickMultipleVisualMedia(maxItems = 30),
         onResult = { uris ->
-            if (uris.isNotEmpty()) {
-                viewModel.inspectPickedUris(uris, targetBookId = pendingTargetBookIdForPicker)
-            }
+            if (uris.isNotEmpty()) viewModel.inspectPickedUris(uris, targetBookId = pendingTargetBookIdForPicker)
             pendingTargetBookIdForPicker = null
         }
     )
-
     val launchGalleryPicker: (Long?) -> Unit = { targetBookId ->
         pendingTargetBookIdForPicker = targetBookId
-        multiPhotoPicker.launch(
-            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-        )
+        multiPhotoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
     }
 
     val photoPermissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestMultiplePermissions()
-    ) { result ->
-        if (result.values.any { it } || hasPhotoLibraryPermission(context)) {
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) { permissionResults ->
+        if (permissionResults.values.any { it } || hasPhotoLibraryPermission(context)) {
             viewModel.scanAccessibleMediaStore()
         } else {
-            viewModel.postStatusMessage("Photo access was not granted. Use Import Photos to choose pictures.")
+            viewModel.postStatusMessage("Photo access was not granted. You can still choose photos with Import Photos.")
         }
     }
     val ensurePhotoAccessAndScan: () -> Unit = {
@@ -121,7 +119,6 @@ fun MemoryBookApp(
     LaunchedEffect(Unit) { ensurePhotoAccessAndScan() }
 
     val rootSnackbarHostState = remember { SnackbarHostState() }
-
     LaunchedEffect(bookshelfState.statusMessage) {
         bookshelfState.statusMessage?.let { msg ->
             rootSnackbarHostState.showSnackbar(msg)
@@ -130,18 +127,13 @@ fun MemoryBookApp(
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        NavHost(
-            navController = navController,
-            startDestination = ROUTE_BOOKSHELF
-        ) {
+        NavHost(navController = navController, startDestination = ROUTE_BOOKSHELF) {
             composable(ROUTE_BOOKSHELF) {
                 BookshelfScreen(
                     uiState = bookshelfState,
                     isCloudSignedIn = currentUser != null,
                     onSelectFilter = viewModel::selectFilter,
-                    onOpenBook = { bookId ->
-                        navController.navigate("reader/$bookId")
-                    },
+                    onOpenBook = { bookId -> navController.navigate("reader/$bookId") },
                     onImportPhotosClick = { launchGalleryPicker(null) },
                     onScanMediaStoreClick = ensurePhotoAccessAndScan,
                     onSetBookPagePhotoCount = viewModel::updateBookPagePhotoCount,
@@ -150,44 +142,29 @@ fun MemoryBookApp(
                     onDismissStatus = viewModel::clearStatusMessage
                 )
             }
-
             composable(
                 route = ROUTE_READER,
                 arguments = listOf(navArgument("bookId") { type = NavType.LongType })
             ) { backStackEntry ->
                 val bookId = backStackEntry.arguments?.getLong("bookId") ?: return@composable
-                val bookWithPages by remember(bookId) {
-                    viewModel.observeBook(bookId)
-                }.collectAsStateWithLifecycle()
-
+                val bookWithPages by remember(bookId) { viewModel.observeBook(bookId) }
+                    .collectAsStateWithLifecycle()
                 BookReaderScreen(
                     bookWithPages = bookWithPages,
                     isCloudSignedIn = currentUser != null,
-                    onSpreadChanged = { spread -> viewModel.saveLastSpread(bookId, spread) },
+                    onSpreadChanged = { viewModel.saveLastSpread(bookId, it) },
                     onAddPhotosToBook = { launchGalleryPicker(bookId) },
                     onOpenCloudSync = { showCloudSyncSheet = true },
                     onUpdateCover = { title, subtitle, style, coverPath, showArt ->
-                        viewModel.updateBookCustomization(
-                            bookId = bookId,
-                            title = title,
-                            subtitle = subtitle,
-                            coverStyle = style,
-                            coverPhotoPath = coverPath,
-                            showCoverArtwork = showArt
-                        )
+                        viewModel.updateBookCustomization(bookId, title, subtitle, style, coverPath, showArt)
                     },
                     onUpdatePageLayout = viewModel::updatePageLayout,
                     onReorderPhotos = { orderedIds -> viewModel.reorderBookPhotos(bookId, orderedIds) },
-                    onDeleteBook = {
-                        bookWithPages?.book?.let { viewModel.deleteBook(it) }
-                    },
+                    onDeleteBook = { bookWithPages?.book?.let(viewModel::deleteBook) },
                     onCloseFinished = {
-                        if (navController.previousBackStackEntry != null) {
-                            navController.popBackStack()
-                        } else {
-                            navController.navigate(ROUTE_BOOKSHELF) {
-                                popUpTo(navController.graph.id) { inclusive = true }
-                            }
+                        if (navController.previousBackStackEntry != null) navController.popBackStack()
+                        else navController.navigate(ROUTE_BOOKSHELF) {
+                            popUpTo(navController.graph.id) { inclusive = true }
                         }
                     }
                 )
@@ -196,9 +173,7 @@ fun MemoryBookApp(
 
         SnackbarHost(
             hostState = rootSnackbarHostState,
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .statusBarsPadding()
+            modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding()
                 .padding(top = 64.dp, start = 16.dp, end = 16.dp)
         )
     }
@@ -211,7 +186,6 @@ fun MemoryBookApp(
             onCancel = viewModel::cancelPendingImport
         )
     }
-
     if (showCreateBookSheet) {
         CreateBookSheet(
             availablePhotos = allPhotos,
@@ -223,7 +197,6 @@ fun MemoryBookApp(
             onDismiss = { showCreateBookSheet = false }
         )
     }
-
     if (showCloudSyncSheet) {
         CloudSyncSheet(
             currentUser = currentUser,

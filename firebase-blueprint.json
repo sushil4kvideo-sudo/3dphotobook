@@ -1,0 +1,108 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Cloud profile and sync summary for a signed-in MemoryBook 3D user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID matching the document ID." },
+        "displayName": { "type": "string", "description": "User display name." },
+        "email": { "type": "string", "description": "User email address." },
+        "albumCount": { "type": "integer", "description": "Total synced albums." },
+        "photoCount": { "type": "integer", "description": "Total synced photos." },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "displayName", "albumCount", "photoCount", "createdAt", "updatedAt"]
+    },
+    "CloudAlbum": {
+      "title": "CloudAlbum",
+      "description": "Synced 3D photo book album with cover style, reading progress, and page layout manifest.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "subtitle": { "type": "string" },
+        "category": { "type": "string", "enum": ["YEAR", "LOCATION", "CUSTOM"] },
+        "coverStyle": { "type": "string" },
+        "coverPhotoPath": { "type": "string" },
+        "coverPreviewBase64": { "type": "string" },
+        "showCoverArtwork": { "type": "boolean" },
+        "yearTag": { "type": "integer" },
+        "locationTag": { "type": "string" },
+        "lastOpenedSpread": { "type": "integer" },
+        "pageCount": { "type": "integer" },
+        "photoCount": { "type": "integer" },
+        "pagesJson": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "title",
+        "subtitle",
+        "category",
+        "coverStyle",
+        "showCoverArtwork",
+        "lastOpenedSpread",
+        "pageCount",
+        "photoCount",
+        "pagesJson",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CloudPhoto": {
+      "title": "CloudPhoto",
+      "description": "Synced photo metadata and compact JPEG preview backed up under an album.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "albumId": { "type": "string" },
+        "displayName": { "type": "string" },
+        "locationName": { "type": "string" },
+        "year": { "type": "integer" },
+        "takenTimestamp": { "type": "integer" },
+        "aspectRatio": { "type": "number" },
+        "caption": { "type": "string" },
+        "storagePath": { "type": "string" },
+        "previewBase64": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "albumId",
+        "displayName",
+        "locationName",
+        "year",
+        "takenTimestamp",
+        "aspectRatio",
+        "caption",
+        "storagePath",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "database": "ai-studio-android-3dmemory-55b022fd-335b-4cc2-b88c-71c4bd7082f4",
+    "collections": [
+      {
+        "path": "/users/{userId}",
+        "entity": "UserProfile",
+        "description": "Private user sync profile owned by {userId}."
+      },
+      {
+        "path": "/users/{userId}/albums/{albumId}",
+        "entity": "CloudAlbum",
+        "description": "Private 3D photo book albums owned by {userId}."
+      },
+      {
+        "path": "/users/{userId}/albums/{albumId}/photos/{photoId}",
+        "entity": "CloudPhoto",
+        "description": "Backed-up photo metadata and compact previews belonging to {albumId}."
+      }
+    ]
+  }
+}
