@@ -162,6 +162,7 @@ class CloudSyncRepository(
             yearTag = book.yearTag?.toLong(),
             locationTag = book.locationTag,
             lastOpenedSpread = book.lastOpenedSpread.toLong(),
+            defaultPagePhotoCount = book.defaultPagePhotoCount.toLong(),
             pageCount = bookWithPages.pages.size.toLong(),
             photoCount = referencedPhotos.size.toLong(),
             pagesJson = pagesArray.toString()
@@ -264,7 +265,8 @@ class CloudSyncRepository(
                         coverStyle = coverStyle,
                         coverPhotoPath = coverPathResolved,
                         showCoverArtwork = album.showCoverArtwork,
-                        lastOpenedSpread = album.lastOpenedSpread.toInt()
+                        lastOpenedSpread = album.lastOpenedSpread.toInt(),
+                        defaultPagePhotoCount = album.defaultPagePhotoCount.toInt().coerceIn(0, 5)
                     )
                 )
 

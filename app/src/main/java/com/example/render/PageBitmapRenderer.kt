@@ -309,6 +309,23 @@ class PageBitmapRenderer(private val context: Context) {
                     drawTravelStampBadge(canvas, contentRect.right - 22f, contentRect.top + 22f, page.locationLabel)
                 }
             }
+            page.layoutType == PageLayoutType.FIVE_COLLAGE && loadedBitmaps.size >= 5 -> {
+                val heroRight = contentRect.left + contentRect.width() * 0.47f
+                val hero = RectF(contentRect.left, contentRect.top, heroRight - gap / 2f, contentRect.bottom)
+                val gridLeft = heroRight + gap / 2f
+                val gridMidX = gridLeft + (contentRect.right - gridLeft) / 2f
+                val gridMidY = contentRect.centerY()
+                val cells = listOf(
+                    RectF(gridLeft, contentRect.top, gridMidX - gap / 2f, gridMidY - gap / 2f),
+                    RectF(gridMidX + gap / 2f, contentRect.top, contentRect.right, gridMidY - gap / 2f),
+                    RectF(gridLeft, gridMidY + gap / 2f, gridMidX - gap / 2f, contentRect.bottom),
+                    RectF(gridMidX + gap / 2f, gridMidY + gap / 2f, contentRect.right, contentRect.bottom)
+                )
+                drawBitmapCenterCrop(canvas, loadedBitmaps[0].second, hero, 6f)
+                cells.forEachIndexed { index, rect ->
+                    drawBitmapCenterCrop(canvas, loadedBitmaps[index + 1].second, rect, 5f)
+                }
+            }
             else -> {
                 // GALLERY_GRID (4 frames)
                 val midX = contentRect.centerX()

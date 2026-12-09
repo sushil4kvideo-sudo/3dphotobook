@@ -12,7 +12,7 @@ import com.example.data.model.photoIdList
 import com.example.domain.BookPageGenerator
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
-import java.util.Calendar
+import java.io.File
 
 class MemoryBookRepository(
     private val dao: MemoryBookDao
@@ -50,197 +50,39 @@ class MemoryBookRepository(
         }
     }
 
-    suspend fun ensureStarterBooksSeeded() {
-        if (dao.getAllBooksOnce().isNotEmpty()) return
+    suspend fun hasPhotoUri(uri: String): Boolean =
+        dao.findPhotoByOriginalUri(uri) != null
 
-        val ts2025 = timestampFor(2025, Calendar.MAY, 14)
-        val ts2025b = timestampFor(2025, Calendar.MAY, 15)
-        val ts2024 = timestampFor(2024, Calendar.NOVEMBER, 10)
-        val ts2024b = timestampFor(2024, Calendar.NOVEMBER, 12)
-        val ts2024m = timestampFor(2024, Calendar.DECEMBER, 3)
-        val ts2024m2 = timestampFor(2024, Calendar.DECEMBER, 4)
-        val ts2023 = timestampFor(2023, Calendar.JULY, 19)
-        val ts2023b = timestampFor(2023, Calendar.JULY, 21)
+    suspend fun removeStarterContent() {
+        val starterPhotos = dao.getAllPhotosOnce()
+            .filter { it.originalUri.startsWith("starter://") }
+        if (starterPhotos.isEmpty()) return
+        val starterIds = starterPhotos.map { it.id }.toSet()
 
-        val starterPhotos = listOf(
-            PhotoEntity(
-                storagePath = "drawable://photo_paris_eiffel_1796818730207",
-                originalUri = "starter://paris_eiffel",
-                displayName = "Rue Saint-Dominique, Paris",
-                takenTimestamp = ts2025,
-                year = 2025,
-                latitude = 48.8584,
-                longitude = 2.2945,
-                locationName = "Paris",
-                aspectRatio = 0.75f,
-                caption = "Afternoon sun rising behind the Iron Lady"
-            ),
-            PhotoEntity(
-                storagePath = "drawable://photo_cafe_paris_1796818732264",
-                originalUri = "starter://paris_cafe",
-                displayName = "Café du Coin, Le Marais",
-                takenTimestamp = ts2025b,
-                year = 2025,
-                latitude = 48.8566,
-                longitude = 2.3522,
-                locationName = "Paris",
-                aspectRatio = 1.333f,
-                caption = "Morning espresso & warm croissants on cobblestones"
-            ),
-            PhotoEntity(
-                storagePath = "drawable://photo_jaipur_palace_1796818730699",
-                originalUri = "starter://jaipur_palace",
-                displayName = "Hawa Mahal, Jaipur",
-                takenTimestamp = ts2024,
-                year = 2024,
-                latitude = 26.9239,
-                longitude = 75.8267,
-                locationName = "Jaipur",
-                aspectRatio = 1.333f,
-                caption = "Terracotta honeycomb windows glowing at dusk"
-            ),
-            PhotoEntity(
-                storagePath = "drawable://photo_jaipur_market_1796818730349",
-                originalUri = "starter://jaipur_market",
-                displayName = "Johari Bazaar, Jaipur",
-                takenTimestamp = ts2024b,
-                year = 2024,
-                latitude = 26.9196,
-                longitude = 75.8240,
-                locationName = "Jaipur",
-                aspectRatio = 0.75f,
-                caption = "Lanterns, spices & hand-dyed textiles"
-            ),
-            PhotoEntity(
-                storagePath = "drawable://photo_mumbai_coast_1796818730371",
-                originalUri = "starter://mumbai_coast",
-                displayName = "Marine Drive, Mumbai",
-                takenTimestamp = ts2024m,
-                year = 2024,
-                latitude = 18.9432,
-                longitude = 72.8235,
-                locationName = "Mumbai",
-                aspectRatio = 1.333f,
-                caption = "Queen's Necklace bathed in Arabian Sea gold"
-            ),
-            PhotoEntity(
-                storagePath = "drawable://photo_mumbai_gateway_1796818751616",
-                originalUri = "starter://mumbai_gateway",
-                displayName = "Gateway of India, Mumbai",
-                takenTimestamp = ts2024m2,
-                year = 2024,
-                latitude = 18.9220,
-                longitude = 72.8347,
-                locationName = "Mumbai",
-                aspectRatio = 0.75f,
-                caption = "Early harbor boats at Apollo Bunder"
-            ),
-            PhotoEntity(
-                storagePath = "drawable://photo_amalfi_village_1796818730613",
-                originalUri = "starter://amalfi_village",
-                displayName = "Positano Cliffs, Amalfi Coast",
-                takenTimestamp = ts2023,
-                year = 2023,
-                latitude = 40.6281,
-                longitude = 14.4850,
-                locationName = "Amalfi Coast",
-                aspectRatio = 1.333f,
-                caption = "Pastel villas cascading into the Tyrrhenian Sea"
-            ),
-            PhotoEntity(
-                storagePath = "drawable://photo_beach_palms_1796818759992",
-                originalUri = "starter://beach_palms",
-                displayName = "Golden Cove Sunset",
-                takenTimestamp = ts2023b,
-                year = 2023,
-                latitude = 40.6340,
-                longitude = 14.6027,
-                locationName = "Amalfi Coast",
-                aspectRatio = 1.333f,
-                caption = "Last warm tide beneath the palms"
-            )
-        )
-
-        val insertedIds = dao.insertPhotos(starterPhotos)
-        val savedPhotos = starterPhotos.mapIndexed { idx, p -> p.copy(id = insertedIds[idx]) }
-
-        // 1. Location Book: PARIS 2025 (Matches Screenshot 1 pink Eiffel cover!)
-        createCuratedBook(
-            title = "PARIS",
-            subtitle = "2025 • Souvenirs",
-            category = BookCategory.LOCATION,
-            yearTag = 2025,
-            locationTag = "Paris",
-            coverStyle = CoverStyle.BLUSH_PARIS,
-            photos = savedPhotos.filter { it.locationName == "Paris" } +
-                savedPhotos.filter { it.locationName == "Amalfi Coast" }.take(1),
-            coverPhoto = savedPhotos[0]
-        )
-
-        // 2. Location Book: Jaipur
-        createCuratedBook(
-            title = "JAIPUR",
-            subtitle = "The Pink City • 2024",
-            category = BookCategory.LOCATION,
-            yearTag = 2024,
-            locationTag = "Jaipur",
-            coverStyle = CoverStyle.TERRACOTTA_CLOTH,
-            photos = savedPhotos.filter { it.locationName == "Jaipur" } +
-                savedPhotos.filter { it.locationName == "Mumbai" }.take(1),
-            coverPhoto = savedPhotos[2]
-        )
-
-        // 3. Location Book: Mumbai
-        createCuratedBook(
-            title = "MUMBAI",
-            subtitle = "By the Sea • 2024",
-            category = BookCategory.LOCATION,
-            yearTag = 2024,
-            locationTag = "Mumbai",
-            coverStyle = CoverStyle.OCEAN_NAVY,
-            photos = savedPhotos.filter { it.locationName == "Mumbai" } +
-                savedPhotos.filter { it.locationName == "Amalfi Coast" }.takeLast(1),
-            coverPhoto = savedPhotos[4]
-        )
-
-        // 4. Year Book: 2025
-        createCuratedBook(
-            title = "2025",
-            subtitle = "Year in Print • Paris & Beyond",
-            category = BookCategory.YEAR,
-            yearTag = 2025,
-            locationTag = null,
-            coverStyle = CoverStyle.SAGE_LINEN,
-            photos = listOf(savedPhotos[0], savedPhotos[1], savedPhotos[7], savedPhotos[6]),
-            coverPhoto = savedPhotos[1]
-        )
-
-        // 5. Year Book: 2024
-        createCuratedBook(
-            title = "2024",
-            subtitle = "Jaipur & Mumbai Chronicles",
-            category = BookCategory.YEAR,
-            yearTag = 2024,
-            locationTag = null,
-            coverStyle = CoverStyle.SAND_EDITORIAL,
-            photos = savedPhotos.filter { it.year == 2024 },
-            coverPhoto = savedPhotos[2]
-        )
-
-        // 6. Year Book: 2023
-        createCuratedBook(
-            title = "2023",
-            subtitle = "Coastal Summers",
-            category = BookCategory.YEAR,
-            yearTag = 2023,
-            locationTag = null,
-            coverStyle = CoverStyle.CHARCOAL_LEATHER,
-            photos = savedPhotos.filter { it.year == 2023 } + listOf(savedPhotos[4], savedPhotos[0]),
-            coverPhoto = savedPhotos[6]
-        )
+        dao.getAllBooksOnce().forEach { book ->
+            val referencedIds = dao.getPagesForBookOnce(book.id)
+                .flatMap { it.photoIdList() }
+                .distinct()
+            if (referencedIds.isNotEmpty() && referencedIds.any { it in starterIds }) {
+                val remainingIds = referencedIds.filterNot { it in starterIds }
+                val remainingPhotos = if (remainingIds.isEmpty()) emptyList()
+                    else dao.getPhotosByIds(remainingIds).sortedBy { it.takenTimestamp }
+                if (remainingPhotos.isEmpty()) {
+                    dao.deleteBook(book)
+                } else {
+                    dao.replaceBookPages(
+                        book.id,
+                        BookPageGenerator.generatePages(
+                            book.id, book.title, remainingPhotos, book.defaultPagePhotoCount
+                        )
+                    )
+                }
+            }
+        }
+        starterPhotos.forEach { dao.deletePhoto(it) }
     }
 
-    private suspend fun createCuratedBook(
+    private suspend fun createCuratedBook(    private suspend fun createCuratedBook(
         title: String,
         subtitle: String,
         category: BookCategory,
@@ -248,7 +90,8 @@ class MemoryBookRepository(
         locationTag: String?,
         coverStyle: CoverStyle,
         photos: List<PhotoEntity>,
-        coverPhoto: PhotoEntity?
+        coverPhoto: PhotoEntity?,
+        defaultPagePhotoCount: Int = 0
     ): Long {
         return dao.insertBookWithPages(
             BookEntity(
@@ -260,50 +103,16 @@ class MemoryBookRepository(
                 coverStyle = coverStyle,
                 coverPhotoPath = coverPhoto?.storagePath,
                 showCoverArtwork = true,
-                lastOpenedSpread = 0
+                lastOpenedSpread = 0,
+                defaultPagePhotoCount = defaultPagePhotoCount.coerceIn(0, 5)
             )
         ) { bookId ->
-            buildSpreadPages(bookId, title, photos)
+            BookPageGenerator.generatePages(bookId, title, photos, defaultPagePhotoCount)
         }
-    }
-
-    private fun buildSpreadPages(
-        bookId: Long,
-        bookTitle: String,
-        photos: List<PhotoEntity>
-    ): List<BookPageEntity> {
-        val base = BookPageGenerator.generatePages(bookId, bookTitle, photos).toMutableList()
-        // Ensure every seeded book has at least 4 distinct rich pages (2 spreads) so page-turning is lush
-        while (base.size < 4 && photos.isNotEmpty()) {
-            val idx = base.size
-            val chunk = if (photos.size >= 3) {
-                listOf(photos[idx % photos.size], photos[(idx + 1) % photos.size], photos[(idx + 2) % photos.size])
-            } else {
-                listOf(photos[idx % photos.size])
-            }
-            val layout = when (chunk.size) {
-                3 -> if (idx % 2 == 1) PageLayoutType.THREE_COLLAGE else PageLayoutType.TRAVEL_FEATURE
-                2 -> PageLayoutType.TWO_SPLIT
-                else -> PageLayoutType.FULL_BLEED
-            }
-            val p = chunk.first()
-            base.add(
-                BookPageEntity(
-                    bookId = bookId,
-                    pageIndex = idx,
-                    layoutType = layout,
-                    heading = p.locationName,
-                    caption = p.caption.ifBlank { "${p.locationName} • ${p.year}" },
-                    dateLabel = "Memorable Spread",
-                    locationLabel = chunk.map { it.locationName }.distinct().joinToString(" • "),
-                    photoIdsCsv = chunk.joinToString(",") { it.id.toString() }
-                )
-            )
-        }
-        return base
     }
 
     /**
+     * Persists newly imported photos    /**
      * Persists newly imported photos and automatically organizes them into BOTH
      * a Year Book (e.g., 2025) and a Location Book (e.g., Jaipur).
      */
@@ -311,8 +120,12 @@ class MemoryBookRepository(
         if (photos.isEmpty()) return null
         val savedPhotos = mutableListOf<PhotoEntity>()
         for (photo in photos) {
-            val id = dao.insertPhoto(photo)
-            savedPhotos.add(photo.copy(id = id))
+            if (dao.findPhotoByOriginalUri(photo.originalUri) == null) {
+                val id = dao.insertPhoto(photo)
+                savedPhotos.add(photo.copy(id = id))
+            } else {
+                File(photo.storagePath).delete()
+            }
         }
 
         var lastAffectedBookId: Long? = null
@@ -390,8 +203,15 @@ class MemoryBookRepository(
 
     suspend fun addPhotosToExistingBook(bookId: Long, newPhotos: List<PhotoEntity>) {
         val book = dao.getBookById(bookId) ?: return
-        val saved = newPhotos.map { p ->
-            if (p.id == 0L) p.copy(id = dao.insertPhoto(p)) else p
+        val saved = newPhotos.mapNotNull { photo ->
+            if (dao.findPhotoByOriginalUri(photo.originalUri) != null) {
+                File(photo.storagePath).delete()
+                null
+            } else if (photo.id == 0L) {
+                photo.copy(id = dao.insertPhoto(photo))
+            } else {
+                photo
+            }
         }
         appendPhotosToBook(book, saved)
     }
@@ -403,7 +223,9 @@ class MemoryBookRepository(
             dao.getPhotosByIds(existingPhotoIds)
         } else emptyList()
         val combined = (existingPhotos + newPhotos).distinctBy { it.id }
-        val regenerated = BookPageGenerator.generatePages(book.id, book.title, combined)
+        val regenerated = BookPageGenerator.generatePages(
+            book.id, book.title, combined, book.defaultPagePhotoCount
+        )
         dao.replaceBookPages(book.id, regenerated)
         dao.updateBook(
             book.copy(
@@ -443,6 +265,19 @@ class MemoryBookRepository(
         )
     }
 
+    suspend fun updateBookPagePhotoCount(bookId: Long, photosPerPage: Int) {
+        val book = dao.getBookById(bookId) ?: return
+        val count = photosPerPage.coerceIn(1, 5)
+        val ids = dao.getPagesForBookOnce(bookId).flatMap { it.photoIdList() }.distinct()
+        val photos = if (ids.isEmpty()) emptyList() else dao.getPhotosByIds(ids)
+            .sortedBy { it.takenTimestamp }
+        dao.replaceBookPages(
+            bookId,
+            BookPageGenerator.generatePages(bookId, book.title, photos, count)
+        )
+        dao.updateBook(book.copy(defaultPagePhotoCount = count, updatedAt = System.currentTimeMillis()))
+    }
+
     suspend fun reorderBookPhotos(bookId: Long, orderedPhotoIds: List<Long>) {
         val book = dao.getBookById(bookId) ?: return
         if (orderedPhotoIds.isEmpty()) {
@@ -450,48 +285,60 @@ class MemoryBookRepository(
             return
         }
         val photoMap = dao.getPhotosByIds(orderedPhotoIds).associateBy { it.id }
-        val orderedPhotos = orderedPhotoIds.mapNotNull { photoMap[it] }
-        // Preserve manual order instead of sorting by timestamp
-        val pages = mutableListOf<BookPageEntity>()
-        var cursor = 0
-        var pageIdx = 0
+        val orderedPhotos = orderedPhotoIds.distinct().mapNotNull { photoMap[it] }
+        val fixedCount = book.defaultPagePhotoCount.takeIf { it in 1..5 }
         val rhythm = listOf(
             PageLayoutType.FULL_BLEED,
             PageLayoutType.TWO_SPLIT,
             PageLayoutType.THREE_COLLAGE,
-            PageLayoutType.TRAVEL_FEATURE
+            PageLayoutType.TRAVEL_FEATURE,
+            PageLayoutType.FIVE_COLLAGE
         )
+        val pages = mutableListOf<BookPageEntity>()
+        var cursor = 0
+        var pageIndex = 0
         while (cursor < orderedPhotos.size) {
             val remaining = orderedPhotos.size - cursor
-            val desired = rhythm[pageIdx % rhythm.size]
-            val layout = when {
-                remaining == 1 -> PageLayoutType.FULL_BLEED
-                remaining == 2 -> PageLayoutType.TWO_SPLIT
-                desired.slotCount <= remaining -> desired
-                else -> PageLayoutType.FULL_BLEED
+            val desired = rhythm[pageIndex % rhythm.size]
+            val layout = if (fixedCount != null) {
+                when (minOf(fixedCount, remaining)) {
+                    1 -> PageLayoutType.FULL_BLEED
+                    2 -> PageLayoutType.TWO_SPLIT
+                    3 -> PageLayoutType.THREE_COLLAGE
+                    4 -> PageLayoutType.GALLERY_GRID
+                    else -> PageLayoutType.FIVE_COLLAGE
+                }
+            } else {
+                when {
+                    remaining == 1 -> PageLayoutType.FULL_BLEED
+                    remaining == 2 -> PageLayoutType.TWO_SPLIT
+                    desired.slotCount <= remaining -> desired
+                    remaining >= 3 -> PageLayoutType.TRAVEL_FEATURE
+                    else -> PageLayoutType.FULL_BLEED
+                }
             }
-            val chunk = orderedPhotos.subList(cursor, cursor + layout.slotCount)
-            cursor += layout.slotCount
+            val count = if (fixedCount != null) minOf(fixedCount, remaining)
+                else minOf(layout.slotCount, remaining)
+            val chunk = orderedPhotos.subList(cursor, cursor + count)
+            cursor += count
             val first = chunk.first()
-            pages.add(
-                BookPageEntity(
-                    bookId = bookId,
-                    pageIndex = pageIdx,
-                    layoutType = layout,
-                    heading = first.locationName,
-                    caption = first.caption.ifBlank { "${first.locationName} • ${first.year}" },
-                    dateLabel = "${first.year}",
-                    locationLabel = chunk.map { it.locationName }.distinct().joinToString(" • "),
-                    photoIdsCsv = chunk.joinToString(",") { it.id.toString() }
-                )
+            pages += BookPageEntity(
+                bookId = bookId,
+                pageIndex = pageIndex,
+                layoutType = layout,
+                heading = first.locationName,
+                caption = first.caption.ifBlank { "${first.locationName} • ${first.year}" },
+                dateLabel = first.year.toString(),
+                locationLabel = chunk.map { it.locationName }.distinct().joinToString(" • "),
+                photoIdsCsv = chunk.joinToString(",") { it.id.toString() }
             )
-            pageIdx++
+            pageIndex++
         }
         dao.replaceBookPages(bookId, pages)
         dao.updateBook(book.copy(updatedAt = System.currentTimeMillis()))
     }
 
-    suspend fun saveLastOpenedSpread(bookId: Long, spreadIndex: Int) {
+        suspend fun saveLastOpenedSpread(bookId: Long, spreadIndex: Int) {
         dao.updateLastOpenedSpread(bookId, spreadIndex.coerceAtLeast(0))
     }
 
@@ -509,10 +356,6 @@ class MemoryBookRepository(
         }
     }
 
-    private fun timestampFor(year: Int, month: Int, day: Int): Long {
-        return Calendar.getInstance().apply {
-            set(year, month, day, 15, 30, 0)
-            set(Calendar.MILLISECOND, 0)
-        }.timeInMillis
+}}.timeInMillis
     }
 }

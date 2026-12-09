@@ -118,7 +118,7 @@ class PhotoMetadataExtractor(private val context: Context) {
      * Queries MediaStore for any images visible to this app without broad storage permissions
      * (compliant with Google Play Photo Picker policy; returns app-accessible MediaStore items).
      */
-    suspend fun queryAccessibleMediaStoreUris(limit: Int = 60): List<Uri> = withContext(Dispatchers.IO) {
+    suspend fun queryAccessibleMediaStoreUris(limit: Int = 10000): List<Uri> = withContext(Dispatchers.IO) {
         val uris = mutableListOf<Uri>()
         val projection = arrayOf(MediaStore.Images.Media._ID)
         val sortOrder = "${MediaStore.Images.Media.DATE_TAKEN} DESC"

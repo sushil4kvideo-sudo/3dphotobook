@@ -4,6 +4,8 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -40,6 +42,7 @@ import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.Collections
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -54,10 +57,12 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -107,12 +112,17 @@ fun BookshelfScreen(
     onOpenBook: (Long) -> Unit,
     onImportPhotosClick: () -> Unit,
     onScanMediaStoreClick: () -> Unit,
+    onSetBookPagePhotoCount: (Long, Int) -> Unit,
     onCreateNewBookClick: () -> Unit,
     onCloudSyncClick: () -> Unit,
     onDismissStatus: () -> Unit
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
     var openingBookId by remember { mutableStateOf<Long?>(null) }
+    var densityBook by remember { mutableStateOf<BookWithPages?>(null) }
+    var selectedDensity by remember(densityBook?.book?.id) {
+        mutableIntStateOf(densityBook?.book?.defaultPagePhotoCount?.takeIf { it in 1..5 } ?: 3)
+    }
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(uiState.statusMessage) {
@@ -202,12 +212,43 @@ fun BookshelfScreen(
                                         openingBookId = null
                                     }
                                 }
-                            }
+                            },
+                            onBookLongPress = { densityBook = it }
                         )
                     }
                 }
             }
         }
+    }
+
+    densityBook?.let { selectedBook ->
+        AlertDialog(
+            onDismissRequest = { densityBook = null },
+            title = { Text("Photos per page") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Choose how many photos each page of ${selectedBook.book.title} contains."
+                    )
+                    (1..5).forEach { count ->
+                        FilterChip(
+                            selected = selectedDensity == count,
+                            onClick = { selectedDensity = count },
+                            label = { Text("$count photo${if (count == 1) "" else "s"} per page") }
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    onSetBookPagePhotoCount(selectedBook.book.id, selectedDensity)
+                    densityBook = null
+                }) { Text("Apply to all pages") }
+            },
+            dismissButton = {
+                TextButton(onClick = { densityBook = null }) { Text("Cancel") }
+            }
+        )
     }
 }
 
@@ -372,7 +413,8 @@ private fun FilterRibbon(
 private fun WoodenShelfRow(
     books: List<BookWithPages>,
     openingBookId: Long?,
-    onBookTap: (Long) -> Unit
+    onBookTap: (Long) -> Unit,
+    onBookLongPress: (BookWithPages) -> Unit
 ) {
     Column(
         modifier = Modifier
@@ -391,6 +433,7 @@ private fun WoodenShelfRow(
                     bookWithPages = item,
                     isOpening = openingBookId == item.book.id,
                     onClick = { onBookTap(item.book.id) },
+                    onLongClick = { onBookLongPress(item) },
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -444,11 +487,13 @@ private fun WoodenShelfRow(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun HardcoverBook3DCard(
     bookWithPages: BookWithPages,
     isOpening: Boolean,
     onClick: () -> Unit,
+    onLongClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val book = bookWithPages.book
@@ -535,10 +580,11 @@ private fun HardcoverBook3DCard(
                     )
                     .clip(RoundedCornerShape(topStart = 4.dp, bottomStart = 4.dp, topEnd = 6.dp, bottomEnd = 6.dp))
                     .background(coverColor)
-                    .clickable(
+                    .combinedClickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = ripple(color = Color.White.copy(alpha = 0.3f)),
-                        onClick = onClick
+                        onClick = onClick,
+                        onLongClick = onLongClick
                     )
             ) {
                 // Subtle cloth weave & studio lighting gradient

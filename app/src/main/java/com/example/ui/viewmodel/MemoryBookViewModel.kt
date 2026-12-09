@@ -15,6 +15,10 @@ import com.example.data.model.PhotoEntity
 import com.example.data.repository.MemoryBookRepository
 import com.example.media.ExtractedPhotoMetadata
 import com.example.media.PhotoMetadataExtractor
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -92,12 +96,8 @@ class MemoryBookViewModel(application: Application) : AndroidViewModel(applicati
         initialValue = emptyList()
     )
 
-    init {
-        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
-            runCatching {
-                repository.ensureStarterBooksSeeded()
-            }
-        }
+    private val startupCleanupJob = viewModelScope.launch(Dispatchers.IO) {
+        runCatching { repository.removeStarterContent() }
     }
 
     fun observeBook(bookId: Long): StateFlow<BookWithPages?> =
@@ -144,29 +144,56 @@ class MemoryBookViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     fun scanAccessibleMediaStore() {
+        if (_isImporting.value) return
         viewModelScope.launch {
             _isImporting.value = true
-            val uris = extractor.queryAccessibleMediaStoreUris(limit = 30)
-            if (uris.isEmpty()) {
-                _statusMessage.value = "Use Import Photos to select gallery memories for your 3D albums."
+            try {
+                startupCleanupJob.join()
+                repository.removeStarterContent()
+                val uris = extractor.queryAccessibleMediaStoreUris(limit = 10000)
+                if (uris.isEmpty()) {
+                    _statusMessage.value = "No accessible photos found. Choose Import Photos to select pictures."
+                    return@launch
+                }
+
+                val imported = mutableListOf<PhotoEntity>()
+                for (batch in uris.chunked(16)) {
+                    val metadata = coroutineScope {
+                        batch.map { uri ->
+                            async {
+                                if (repository.hasPhotoUri(uri.toString())) null
+                                else runCatching { extractor.inspectUri(uri) }.getOrNull()
+                            }
+                        }.awaitAll()
+                    }
+                    metadata.filterNotNull().forEach { item ->
+                        runCatching {
+                            extractor.persistLocally(
+                                meta = item,
+                                overrideYear = item.year,
+                                overrideLocation = item.detectedLocation ?: "My Memories",
+                                caption = ""
+                            )
+                        }.onSuccess(imported::add)
+                    }
+                }
+
+                if (imported.isNotEmpty()) {
+                    repository.addImportedPhotosAndOrganize(imported)
+                    _statusMessage.value =
+                        "Created or updated Year and Location books from ${imported.size} device photos."
+                } else {
+                    _statusMessage.value = "Your device photo books are already up to date."
+                }
+            } catch (error: Exception) {
+                _statusMessage.value = "Could not scan device photos. Use Import Photos to select them manually."
+            } finally {
                 _isImporting.value = false
-                return@launch
             }
-            val items = uris.map { uri ->
-                val meta = extractor.inspectUri(uri)
-                PendingImportItem(
-                    metadata = meta,
-                    selectedYear = meta.year,
-                    selectedLocation = meta.detectedLocation ?: ""
-                )
-            }
-            _pendingImportItems.value = items
-            _pendingTargetBookId.value = null
-            _isImporting.value = false
         }
     }
 
-    fun updatePendingItem(index: Int, year: Int, location: String, caption: String) {
+        fun updatePendingItem(index: Int, year: Int, location: String, caption: String) {
         val current = _pendingImportItems.value.toMutableList()
         if (index in current.indices) {
             current[index] = current[index].copy(
@@ -227,6 +254,13 @@ class MemoryBookViewModel(application: Application) : AndroidViewModel(applicati
             val chosen = selectedPhotoIds.mapNotNull { all[it] }
             repository.createCustomBook(title, subtitle, coverStyle, chosen)
             _statusMessage.value = "Created hardcover album \"$title\"."
+        }
+    }
+
+    fun updateBookPagePhotoCount(bookId: Long, photosPerPage: Int) {
+        viewModelScope.launch {
+            repository.updateBookPagePhotoCount(bookId, photosPerPage)
+            _statusMessage.value = "Set this book to $photosPerPage photo(s) per page."
         }
     }
 
