@@ -54,8 +54,8 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'userId', 'title', 'subtitle', 'category', 'coverStyle',
           'coverPhotoPath', 'coverPreviewBase64', 'showCoverArtwork',
-          'yearTag', 'locationTag', 'lastOpenedSpread', 'pageCount',
-          'photoCount', 'pagesJson', 'createdAt', 'updatedAt'
+          'yearTag', 'locationTag', 'lastOpenedSpread', 'defaultPagePhotoCount',
+          'pageCount', 'photoCount', 'pagesJson', 'createdAt', 'updatedAt'
         ])
         && data.userId == userId
         && isStringWithBounds(data.title, 1, 100)
@@ -68,6 +68,7 @@ service cloud.firestore {
         && isOptionalInt(data, 'yearTag')
         && isOptionalString(data, 'locationTag', 100)
         && data.lastOpenedSpread is int && data.lastOpenedSpread >= 0 && data.lastOpenedSpread <= 2000
+        && (!('defaultPagePhotoCount' in data) || (data.defaultPagePhotoCount is int && data.defaultPagePhotoCount >= 0 && data.defaultPagePhotoCount <= 5))
         && data.pageCount is int && data.pageCount >= 0 && data.pageCount <= 2000
         && data.photoCount is int && data.photoCount >= 0 && data.photoCount <= 10000
         && isStringWithBounds(data.pagesJson, 2, 400000);
