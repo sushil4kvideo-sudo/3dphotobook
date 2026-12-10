@@ -14,8 +14,26 @@ object BookPageGenerator {
         if (photos.isEmpty()) return emptyList()
         val sorted = photos.sortedBy { it.takenTimestamp }
         val pages = mutableListOf<BookPageEntity>()
-        val rhythm = listOf(PageLayoutType.FULL_BLEED, PageLayoutType.THREE_COLLAGE, PageLayoutType.TWO_SPLIT,
-            PageLayoutType.TRAVEL_FEATURE, PageLayoutType.FULL_BLEED, PageLayoutType.GALLERY_GRID, PageLayoutType.FIVE_COLLAGE)
+        val rhythm = if (photos.size >= 60) {
+            listOf(
+                PageLayoutType.FIVE_COLLAGE,
+                PageLayoutType.GALLERY_GRID,
+                PageLayoutType.THREE_COLLAGE,
+                PageLayoutType.TRAVEL_FEATURE,
+                PageLayoutType.FIVE_COLLAGE,
+                PageLayoutType.GALLERY_GRID
+            )
+        } else {
+            listOf(
+                PageLayoutType.FULL_BLEED,
+                PageLayoutType.THREE_COLLAGE,
+                PageLayoutType.TWO_SPLIT,
+                PageLayoutType.TRAVEL_FEATURE,
+                PageLayoutType.FULL_BLEED,
+                PageLayoutType.GALLERY_GRID,
+                PageLayoutType.FIVE_COLLAGE
+            )
+        }
         val fixed = photosPerPage.takeIf { it in 1..5 }
         var cursor = 0
         var index = 0

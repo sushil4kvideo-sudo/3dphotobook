@@ -40,9 +40,12 @@ import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.Collections
+import androidx.compose.material.icons.rounded.CollectionsBookmark
+import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.ViewInAr
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -124,6 +127,8 @@ fun BookshelfScreen(
     var selectedDensity by remember(densityBook?.book?.id) {
         mutableIntStateOf(densityBook?.book?.defaultPagePhotoCount?.takeIf { it in 1..5 } ?: 3)
     }
+    var use3DShelf by remember { mutableStateOf(true) }
+    var web3DShelfUnavailable by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(uiState.statusMessage) {
@@ -142,7 +147,7 @@ fun BookshelfScreen(
         contentWindowInsets = WindowInsets.safeDrawing,
         snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { innerPadding ->
-        Box(
+        Column(
             modifier = Modifier
                 .fillMaxSize()
                 .background(
@@ -156,27 +161,81 @@ fun BookshelfScreen(
                 )
                 .padding(innerPadding)
         ) {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = 96.dp)
-            ) {
-                item {
-                    BookshelfHeader(
-                        bookCount = uiState.books.size,
-                        totalPhotos = uiState.books.sumOf { it.totalPhotos },
-                        isImporting = uiState.isImporting,
-                        isCloudSignedIn = isCloudSignedIn,
-                        onImportPhotosClick = onImportPhotosClick,
-                        onScanMediaStoreClick = onScanMediaStoreClick,
-                        onCloudSyncClick = onCloudSyncClick
-                    )
-                }
+            BookshelfHeader(
+                bookCount = uiState.books.size,
+                totalPhotos = uiState.books.sumOf { it.totalPhotos },
+                isImporting = uiState.isImporting,
+                isCloudSignedIn = isCloudSignedIn,
+                is3DShelf = use3DShelf && !web3DShelfUnavailable,
+                onToggle3DShelf = {
+                    if (!web3DShelfUnavailable) {
+                        use3DShelf = !use3DShelf
+                    }
+                },
+                onImportPhotosClick = onImportPhotosClick,
+                onScanMediaStoreClick = onScanMediaStoreClick,
+                onCloudSyncClick = onCloudSyncClick
+            )
 
-                if (uiState.books.isEmpty()) {
+            FilterRibbon(
+                selectedFilter = uiState.selectedFilter,
+                onSelectFilter = onSelectFilter
+            )
+
+            if (uiState.books.isEmpty()) {
+                LazyColumn(
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    contentPadding = PaddingValues(bottom = 96.dp)
+                ) {
                     item {
                         EmptyBookshelfState(onImportPhotosClick = onImportPhotosClick)
                     }
-                } else {
+                }
+            } else if (use3DShelf && !web3DShelfUnavailable) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                ) {
+                    ThreeJsBookshelfWebView(
+                        books = uiState.books,
+                        onBookTapped = { bookId ->
+                            onOpenBook(bookId)
+                        },
+                        onBookLongPressed = { bookId ->
+                            uiState.books.firstOrNull { it.book.id == bookId }?.let {
+                                densityBook = it
+                            }
+                        },
+                        onRendererUnavailable = {
+                            web3DShelfUnavailable = true
+                        },
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .testTag("threejs_bookshelf_webview")
+                    )
+
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = Color(0xCC2B1D16),
+                        shadowElevation = 4.dp,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = 14.dp)
+                    ) {
+                        Text(
+                            text = "Drag to tilt 3D shelf  •  Tap book to open  •  Hold for layout",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White.copy(alpha = 0.92f),
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                        )
+                    }
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    contentPadding = PaddingValues(bottom = 96.dp)
+                ) {
                     itemsIndexed(shelfRows, key = { idx, row -> "${idx}_${row.first().book.id}" }) { _, pair ->
                         WoodenShelfRow(
                             books = pair,
@@ -237,6 +296,8 @@ private fun BookshelfHeader(
     totalPhotos: Int,
     isImporting: Boolean,
     isCloudSignedIn: Boolean,
+    is3DShelf: Boolean,
+    onToggle3DShelf: () -> Unit,
     onImportPhotosClick: () -> Unit,
     onScanMediaStoreClick: () -> Unit,
     onCloudSyncClick: () -> Unit
@@ -244,33 +305,52 @@ private fun BookshelfHeader(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 18.dp, vertical = 14.dp)
+            .padding(horizontal = 18.dp, vertical = 10.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             Icon(
                 imageVector = Icons.Rounded.AutoStories,
                 contentDescription = null,
                 tint = Color(0xFFE7BF72),
-                modifier = Modifier.size(34.dp)
+                modifier = Modifier.size(32.dp)
             )
+            Spacer(modifier = Modifier.width(6.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = "3D Memory Book",
-                    style = MaterialTheme.typography.titleLarge.copy(fontSize = 21.sp),
-                    color = MaterialTheme.colorScheme.onBackground
+                    style = MaterialTheme.typography.titleLarge.copy(fontSize = 20.sp),
+                    color = MaterialTheme.colorScheme.onBackground,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     text = "Your Memories, Beautifully",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
             if (isImporting) {
-                CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
+                CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+            }
+            IconButton(onClick = onToggle3DShelf, modifier = Modifier.testTag("toggle_3d_shelf_button")) {
+                Icon(
+                    imageVector = if (is3DShelf) Icons.Rounded.GridView else Icons.Rounded.ViewInAr,
+                    contentDescription = if (is3DShelf) "Switch to grid shelf" else "Switch to 3D shelf",
+                    tint = MaterialTheme.colorScheme.onBackground
+                )
+            }
+            IconButton(onClick = onCloudSyncClick) {
+                Icon(
+                    imageVector = if (isCloudSignedIn) Icons.Rounded.CloudDone else Icons.Rounded.CloudUpload,
+                    contentDescription = "Cloud backup",
+                    tint = MaterialTheme.colorScheme.onBackground
+                )
             }
             IconButton(onClick = onImportPhotosClick) {
                 Icon(Icons.Rounded.Search, contentDescription = "Import photos", tint = MaterialTheme.colorScheme.onBackground)
@@ -283,7 +363,7 @@ private fun BookshelfHeader(
             text = bookCount.toString() + " books  •  " + totalPhotos + " memories",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(start = 42.dp, top = 2.dp)
+            modifier = Modifier.padding(start = 38.dp, top = 2.dp)
         )
     }
 }
@@ -303,7 +383,7 @@ private fun FilterRibbon(
             val icon = when (filter) {
                 ShelfFilter.ALL -> Icons.Rounded.AutoStories
                 ShelfFilter.YEAR -> Icons.Rounded.CalendarMonth
-                ShelfFilter.LOCATION -> Icons.Rounded.LocationOn
+                ShelfFilter.LOCATION -> Icons.Rounded.CollectionsBookmark
             }
             FilterChip(
                 selected = selectedFilter == filter,

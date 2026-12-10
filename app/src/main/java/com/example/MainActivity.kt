@@ -21,6 +21,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -30,6 +31,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavType
@@ -120,16 +124,27 @@ fun MemoryBookApp(viewModel: MemoryBookViewModel = viewModel()) {
         contract = ActivityResultContracts.RequestMultiplePermissions()
     ) { permissionResults ->
         if (permissionResults.values.any { it } || hasPhotoLibraryPermission(context)) {
-            viewModel.scanAccessibleMediaStore()
+            viewModel.scanAccessibleMediaStore(silentIfUpToDate = false)
         } else {
             viewModel.postStatusMessage("Photo access was not granted. You can still choose photos with Import Photos.")
         }
     }
     val ensurePhotoAccessAndScan: () -> Unit = {
-        if (hasPhotoLibraryPermission(context)) viewModel.scanAccessibleMediaStore()
+        if (hasPhotoLibraryPermission(context)) viewModel.scanAccessibleMediaStore(silentIfUpToDate = false)
         else photoPermissionLauncher.launch(requiredPhotoPermissions())
     }
     LaunchedEffect(Unit) { ensurePhotoAccessAndScan() }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME && hasPhotoLibraryPermission(context)) {
+                viewModel.scanAccessibleMediaStore(silentIfUpToDate = true)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     val rootSnackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(bookshelfState.statusMessage) {

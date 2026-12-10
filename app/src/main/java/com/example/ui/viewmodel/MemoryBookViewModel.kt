@@ -30,7 +30,7 @@ import kotlinx.coroutines.launch
 enum class ShelfFilter(val label: String) {
     ALL("All Books"),
     YEAR("By Year"),
-    LOCATION("By Location")
+    LOCATION("By Category")
 }
 
 data class PendingImportItem(
@@ -143,50 +143,44 @@ class MemoryBookViewModel(application: Application) : AndroidViewModel(applicati
         }
     }
 
-    fun scanAccessibleMediaStore() {
+    fun scanAccessibleMediaStore(silentIfUpToDate: Boolean = false) {
         if (_isImporting.value) return
         viewModelScope.launch {
             _isImporting.value = true
             try {
                 startupCleanupJob.join()
                 repository.removeStarterContent()
-                val uris = extractor.queryAccessibleMediaStoreUris(limit = 10000)
-                if (uris.isEmpty()) {
-                    _statusMessage.value = "No accessible photos found. Choose Import Photos to select pictures."
+
+                val scanned = extractor.scanMediaStorePhotos(limit = 15000)
+                if (scanned.isEmpty()) {
+                    if (!silentIfUpToDate) {
+                        _statusMessage.value =
+                            "No accessible photos found. Grant gallery access or use Search to import."
+                    }
                     return@launch
                 }
 
-                val imported = mutableListOf<PhotoEntity>()
-                for (batch in uris.chunked(16)) {
-                    val metadata = coroutineScope {
-                        batch.map { uri ->
-                            async {
-                                if (repository.hasPhotoUri(uri.toString())) null
-                                else runCatching { extractor.inspectUri(uri) }.getOrNull()
-                            }
-                        }.awaitAll()
+                val existingUris = repository.getAllOriginalUriSet()
+                val newPhotos = scanned.filter { it.originalUri !in existingUris }
+                if (newPhotos.isEmpty()) {
+                    if (!silentIfUpToDate) {
+                        _statusMessage.value = "Your category photo books are already up to date."
                     }
-                    metadata.filterNotNull().forEach { item ->
-                        runCatching {
-                            extractor.persistLocally(
-                                meta = item,
-                                overrideYear = item.year,
-                                overrideLocation = item.detectedLocation ?: "My Memories",
-                                caption = ""
-                            )
-                        }.onSuccess(imported::add)
-                    }
+                    return@launch
                 }
 
-                if (imported.isNotEmpty()) {
-                    repository.addImportedPhotosAndOrganize(imported)
+                val result = repository.organizeDevicePhotosIntoCategoryBooks(newPhotos)
+                if (result.importedPhotoCount > 0) {
                     _statusMessage.value =
-                        "Created or updated Year and Location books from ${imported.size} device photos."
-                } else {
-                    _statusMessage.value = "Your device photo books are already up to date."
+                        "Created ${result.affectedBookCount} category book(s) from ${result.importedPhotoCount} device photos."
+                } else if (!silentIfUpToDate) {
+                    _statusMessage.value = "Your category photo books are already up to date."
                 }
             } catch (error: Exception) {
-                _statusMessage.value = "Could not scan device photos. Use Import Photos to select them manually."
+                if (!silentIfUpToDate) {
+                    _statusMessage.value =
+                        "Could not scan device photos. Use Import Photos to select them manually."
+                }
             } finally {
                 _isImporting.value = false
             }

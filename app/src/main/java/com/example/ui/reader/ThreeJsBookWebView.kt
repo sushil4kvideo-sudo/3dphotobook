@@ -91,7 +91,12 @@ class ThreeJsBookController(context: Context) {
 
     fun setViewPreset(preset: String) {
         val safePreset = when (preset) {
-            "FLOATING_STUDIO", "HANDHELD_READING", "WARM_DESK" -> preset
+            "STUDIO_FAN",
+            "SUNLIT_DESK",
+            "SUNLIT_HANDHELD",
+            "FLOATING_STUDIO",
+            "HANDHELD_READING",
+            "WARM_DESK" -> preset
             else -> return
         }
         evalJs("window.MemoryBook3D && window.MemoryBook3D.setViewPreset('$safePreset');")
@@ -152,6 +157,7 @@ fun ThreeJsBookWebView(
     controller: ThreeJsBookController,
     onSpreadChanged: (Int) -> Unit,
     onCameraAngleChanged: (CameraAngleState) -> Unit,
+    onPageLongPressed: (pageIndex: Int, normX: Float, normY: Float) -> Unit = { _, _, _ -> },
     modifier: Modifier = Modifier
 ) {
     val latestBookRef = remember { AtomicReference<BookWithPages?>(bookWithPages) }
@@ -159,6 +165,7 @@ fun ThreeJsBookWebView(
 
     val latestSpreadCallback by rememberUpdatedState(onSpreadChanged)
     val latestAngleCallback by rememberUpdatedState(onCameraAngleChanged)
+    val latestPageLongPressCallback by rememberUpdatedState(onPageLongPressed)
     var engineReady by remember { mutableStateOf(false) }
 
     val visualSignature = remember(bookWithPages) {
@@ -268,6 +275,13 @@ fun ThreeJsBookWebView(
                                         zoom = 1.0f
                                     )
                                 )
+                            }
+                        }
+
+                        @JavascriptInterface
+                        fun onPageLongPressed(pageIndex: Int, normX: Float, normY: Float) {
+                            mainHandler.post {
+                                latestPageLongPressCallback(pageIndex, normX, normY)
                             }
                         }
                     }

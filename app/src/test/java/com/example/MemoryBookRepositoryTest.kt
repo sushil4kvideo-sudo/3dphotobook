@@ -91,6 +91,9 @@ private class FakeMemoryBookDao : MemoryBookDao {
     override suspend fun findPhotoByOriginalUri(uri: String): PhotoEntity? =
         photos.value.find { it.originalUri == uri }
 
+    override suspend fun getAllOriginalUris(): List<String> =
+        photos.value.map { it.originalUri }
+
     override suspend fun insertPhoto(photo: PhotoEntity): Long {
         val id = if (photo.id == 0L) nextPhotoId++ else photo.id
         photos.value = photos.value.filterNot { it.id == id } + photo.copy(id = id)
@@ -212,5 +215,64 @@ class MemoryBookRepositoryTest {
         val afterLayout = repo.observeBookWithPages(bookId).first()!!
         assertEquals(PageLayoutType.TRAVEL_FEATURE, afterLayout.pages.first().layoutType)
         assertEquals("Sunrise at Amber", afterLayout.pages.first().caption)
+    }
+
+    @Test
+    fun organizeDevicePhotosEnforces100To1000CategoryBooks() = runTest {
+        val repo = MemoryBookRepository(FakeMemoryBookDao())
+        val baseTime = 1735689600000L
+        val batch = buildList {
+            // 1350 photos in Camera Roll -> split into 2 volumes (675 + 675)
+            repeat(1350) { i ->
+                add(
+                    PhotoEntity(
+                        storagePath = "content://media/external/images/media/${1000 + i}",
+                        originalUri = "content://media/external/images/media/${1000 + i}",
+                        displayName = "CAM_$i.jpg",
+                        takenTimestamp = baseTime + i * 1000L,
+                        year = 2025,
+                        locationName = "Camera Roll"
+                    )
+                )
+            }
+            // 65 photos in WhatsApp + 55 in Screenshots = 120 (<100 each, merged >=100)
+            repeat(65) { i ->
+                add(
+                    PhotoEntity(
+                        storagePath = "content://media/external/images/media/${3000 + i}",
+                        originalUri = "content://media/external/images/media/${3000 + i}",
+                        displayName = "WA_$i.jpg",
+                        takenTimestamp = baseTime + i * 1000L,
+                        year = 2025,
+                        locationName = "WhatsApp"
+                    )
+                )
+            }
+            repeat(55) { i ->
+                add(
+                    PhotoEntity(
+                        storagePath = "content://media/external/images/media/${4000 + i}",
+                        originalUri = "content://media/external/images/media/${4000 + i}",
+                        displayName = "SS_$i.jpg",
+                        takenTimestamp = baseTime + i * 1000L,
+                        year = 2025,
+                        locationName = "Screenshots"
+                    )
+                )
+            }
+        }
+
+        val result = repo.organizeDevicePhotosIntoCategoryBooks(batch)
+        assertEquals(1470, result.importedPhotoCount)
+        assertEquals(3, result.affectedBookCount)
+
+        val books = repo.booksWithPages.first()
+        assertEquals(3, books.size)
+        books.forEach { b ->
+            assertTrue(
+                "Book ${b.book.title} has ${b.totalPhotos} photos, expected 100..1000",
+                b.totalPhotos in 100..1000
+            )
+        }
     }
 }

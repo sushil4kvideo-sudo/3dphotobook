@@ -53,6 +53,14 @@ class MemoryBookRepository(
     suspend fun hasPhotoUri(uri: String): Boolean =
         dao.findPhotoByOriginalUri(uri) != null
 
+    suspend fun getAllOriginalUriSet(): Set<String> =
+        dao.getAllOriginalUris().toHashSet()
+
+    companion object {
+        const val MIN_PHOTOS_PER_BOOK = 100
+        const val MAX_PHOTOS_PER_BOOK = 1000
+    }
+
     suspend fun removeStarterContent() {
         val starterPhotos = dao.getAllPhotosOnce()
             .filter { it.originalUri.startsWith("starter://") }
@@ -184,6 +192,204 @@ class MemoryBookRepository(
 
         return lastAffectedBookId
     }
+
+    /**
+     * Organizes scanned device photos category-wise (Camera Roll, WhatsApp, Screenshots, etc.)
+     * while enforcing 100..1000 photos per book whenever sufficient photos exist on device.
+     */
+    suspend fun organizeDevicePhotosIntoCategoryBooks(
+        photos: List<PhotoEntity>
+    ): CategoryOrganizeResult {
+        if (photos.isEmpty()) return CategoryOrganizeResult(0, 0)
+
+        val existingUris = dao.getAllOriginalUris().toHashSet()
+        val uniqueNew = photos
+            .filter { it.originalUri.isNotBlank() && it.originalUri !in existingUris }
+            .distinctBy { it.originalUri }
+
+        if (uniqueNew.isEmpty()) return CategoryOrganizeResult(0, 0)
+
+        val savedPhotos = mutableListOf<PhotoEntity>()
+        for (batch in uniqueNew.chunked(500)) {
+            val insertedIds = dao.insertPhotos(batch)
+            batch.forEachIndexed { idx, photo ->
+                val assignedId = insertedIds.getOrNull(idx) ?: 0L
+                savedPhotos.add(if (assignedId > 0L) photo.copy(id = assignedId) else photo)
+            }
+        }
+
+        val existingLocationBooks = dao.getAllBooksOnce()
+            .filter { it.category == BookCategory.LOCATION }
+            .toMutableList()
+        val bookPhotoCounts = mutableMapOf<Long, Int>()
+        for (b in existingLocationBooks) {
+            val count = dao.getPagesForBookOnce(b.id)
+                .flatMap { it.photoIdList() }
+                .distinct()
+                .size
+            bookPhotoCounts[b.id] = count
+        }
+
+        var createdOrUpdatedBooks = 0
+        val smallCategoryPool = mutableListOf<Pair<String, List<PhotoEntity>>>()
+
+        val groupedCategories = savedPhotos
+            .groupBy { it.locationName.trim().ifBlank { "My Photos" } }
+            .entries
+            .sortedByDescending { it.value.size }
+
+        for ((categoryName, rawGroup) in groupedCategories) {
+            val sortedGroup = rawGroup.sortedByDescending { it.takenTimestamp }
+            var cursor = 0
+
+            // Top up any existing book for this category that is still below MAX_PHOTOS_PER_BOOK
+            val candidateBooks = existingLocationBooks
+                .filter { it.locationTag.equals(categoryName, ignoreCase = true) }
+            for (existingBook in candidateBooks) {
+                if (cursor >= sortedGroup.size) break
+                val currentCount = bookPhotoCounts[existingBook.id] ?: 0
+                val room = MAX_PHOTOS_PER_BOOK - currentCount
+                if (room > 0) {
+                    val toAppend = sortedGroup.subList(cursor, minOf(sortedGroup.size, cursor + room))
+                    appendPhotosToBook(existingBook, toAppend)
+                    bookPhotoCounts[existingBook.id] = currentCount + toAppend.size
+                    cursor += toAppend.size
+                    createdOrUpdatedBooks++
+                }
+            }
+
+            if (cursor >= sortedGroup.size) continue
+            val remaining = sortedGroup.subList(cursor, sortedGroup.size)
+
+            if (remaining.size >= MIN_PHOTOS_PER_BOOK) {
+                val volumes = (remaining.size + MAX_PHOTOS_PER_BOOK - 1) / MAX_PHOTOS_PER_BOOK
+                val chunkSize = (remaining.size + volumes - 1) / volumes
+                val existingVols = existingLocationBooks.count {
+                    it.locationTag.equals(categoryName, ignoreCase = true)
+                }
+
+                remaining.chunked(chunkSize).forEachIndexed { volIdx, chunk ->
+                    val volNumber = existingVols + volIdx + 1
+                    val title = if (volumes == 1 && existingVols == 0) {
+                        categoryName.uppercase()
+                    } else {
+                        "${categoryName.uppercase()} • VOL $volNumber"
+                    }
+                    val subtitle = formatCategorySubtitle(chunk, listOf(categoryName))
+                    val newId = createCuratedBook(
+                        title = title,
+                        subtitle = subtitle,
+                        category = BookCategory.LOCATION,
+                        yearTag = chunk.firstOrNull()?.year,
+                        locationTag = categoryName,
+                        coverStyle = pickStyleForLocation(categoryName),
+                        photos = chunk,
+                        coverPhoto = chunk.firstOrNull()
+                    )
+                    dao.getBookById(newId)?.let { created ->
+                        existingLocationBooks.add(created)
+                        bookPhotoCounts[created.id] = chunk.size
+                    }
+                    createdOrUpdatedBooks++
+                }
+            } else {
+                smallCategoryPool.add(categoryName to remaining)
+            }
+        }
+
+        // Handle categories with < 100 photos
+        val totalSmall = smallCategoryPool.sumOf { it.second.size }
+        if (totalSmall >= MIN_PHOTOS_PER_BOOK) {
+            val flattened = smallCategoryPool.flatMap { it.second }
+            val volumes = (totalSmall + MAX_PHOTOS_PER_BOOK - 1) / MAX_PHOTOS_PER_BOOK
+            val chunkSize = (totalSmall + volumes - 1) / volumes
+            flattened.chunked(chunkSize).forEachIndexed { idx, chunk ->
+                val cats = chunk.map { it.locationName }.distinct()
+                val baseTitle = when {
+                    cats.size == 1 -> cats.first().uppercase()
+                    cats.size == 2 -> "${cats[0].uppercase()} & ${cats[1].uppercase()}"
+                    else -> "${cats.first().uppercase()} COLLECTION"
+                }
+                val title = if (volumes > 1) "$baseTitle • VOL ${idx + 1}" else baseTitle
+                val newId = createCuratedBook(
+                    title = title,
+                    subtitle = formatCategorySubtitle(chunk, cats),
+                    category = BookCategory.LOCATION,
+                    yearTag = chunk.firstOrNull()?.year,
+                    locationTag = cats.firstOrNull() ?: "Collection",
+                    coverStyle = pickStyleForLocation(title),
+                    photos = chunk,
+                    coverPhoto = chunk.firstOrNull()
+                )
+                dao.getBookById(newId)?.let { created ->
+                    existingLocationBooks.add(created)
+                    bookPhotoCounts[created.id] = chunk.size
+                }
+                createdOrUpdatedBooks++
+            }
+        } else if (totalSmall > 0) {
+            // If a non-full book (>= 100 photos) can absorb the <100 remainder without exceeding 1000,
+            // keep all books in the 100..1000 range. Otherwise (e.g. small test library < 100 total),
+            // create category-wise books directly so books still appear immediately.
+            val allSmallPhotos = smallCategoryPool.flatMap { it.second }
+            val absorbTarget = existingLocationBooks
+                .filter { (bookPhotoCounts[it.id] ?: 0) in MIN_PHOTOS_PER_BOOK..(MAX_PHOTOS_PER_BOOK - totalSmall) }
+                .minByOrNull { bookPhotoCounts[it.id] ?: MAX_PHOTOS_PER_BOOK }
+
+            if (absorbTarget != null) {
+                appendPhotosToBook(absorbTarget, allSmallPhotos)
+                bookPhotoCounts[absorbTarget.id] = (bookPhotoCounts[absorbTarget.id] ?: 0) + allSmallPhotos.size
+                createdOrUpdatedBooks++
+            } else {
+                for ((categoryName, group) in smallCategoryPool) {
+                    val newId = createCuratedBook(
+                        title = categoryName.uppercase(),
+                        subtitle = formatCategorySubtitle(group, listOf(categoryName)),
+                        category = BookCategory.LOCATION,
+                        yearTag = group.firstOrNull()?.year,
+                        locationTag = categoryName,
+                        coverStyle = pickStyleForLocation(categoryName),
+                        photos = group,
+                        coverPhoto = group.firstOrNull()
+                    )
+                    dao.getBookById(newId)?.let { created ->
+                        existingLocationBooks.add(created)
+                        bookPhotoCounts[created.id] = group.size
+                    }
+                    createdOrUpdatedBooks++
+                }
+            }
+        }
+
+        return CategoryOrganizeResult(
+            importedPhotoCount = savedPhotos.size,
+            affectedBookCount = createdOrUpdatedBooks
+        )
+    }
+
+    private fun formatCategorySubtitle(photos: List<PhotoEntity>, categories: List<String>): String {
+        val years = photos.map { it.year }.distinct().sorted()
+        val yearSpan = when {
+            years.isEmpty() -> ""
+            years.size == 1 -> years.first().toString()
+            else -> "${years.first()}–${years.last()}"
+        }
+        val catPart = if (categories.size > 1) {
+            categories.take(2).joinToString(", ")
+        } else {
+            yearSpan.ifBlank { "Album" }
+        }
+        return if (yearSpan.isNotBlank() && categories.size == 1) {
+            "${photos.size} Photos • $yearSpan"
+        } else {
+            "${photos.size} Photos • $catPart"
+        }
+    }
+
+    data class CategoryOrganizeResult(
+        val importedPhotoCount: Int,
+        val affectedBookCount: Int
+    )
 
     suspend fun createCustomBook(
         title: String,

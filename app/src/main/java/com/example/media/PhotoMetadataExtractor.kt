@@ -118,10 +118,10 @@ class PhotoMetadataExtractor(private val context: Context) {
      * Queries MediaStore for any images visible to this app without broad storage permissions
      * (compliant with Google Play Photo Picker policy; returns app-accessible MediaStore items).
      */
-    suspend fun queryAccessibleMediaStoreUris(limit: Int = 10000): List<Uri> = withContext(Dispatchers.IO) {
+    suspend fun queryAccessibleMediaStoreUris(limit: Int = 15000): List<Uri> = withContext(Dispatchers.IO) {
         val uris = mutableListOf<Uri>()
         val projection = arrayOf(MediaStore.Images.Media._ID)
-        val sortOrder = "${MediaStore.Images.Media.DATE_TAKEN} DESC"
+        val sortOrder = "${MediaStore.Images.Media.DATE_ADDED} DESC"
         runCatching {
             context.contentResolver.query(
                 MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
@@ -142,6 +142,141 @@ class PhotoMetadataExtractor(private val context: Context) {
             }
         }
         uris
+    }
+
+    /**
+     * Fast batch MediaStore scan that extracts date, aspect ratio, and album/folder category
+     * directly from MediaStore columns so thousands of photos can be organized into books immediately
+     * after storage permission is granted.
+     */
+    suspend fun scanMediaStorePhotos(limit: Int = 15000): List<PhotoEntity> = withContext(Dispatchers.IO) {
+        val results = mutableListOf<PhotoEntity>()
+        val projectionList = mutableListOf(
+            MediaStore.Images.Media._ID,
+            MediaStore.Images.Media.DISPLAY_NAME,
+            MediaStore.Images.Media.DATE_TAKEN,
+            MediaStore.Images.Media.DATE_ADDED,
+            MediaStore.Images.Media.DATE_MODIFIED,
+            MediaStore.Images.Media.WIDTH,
+            MediaStore.Images.Media.HEIGHT,
+            MediaStore.Images.Media.SIZE
+        )
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            projectionList.add(MediaStore.Images.Media.BUCKET_DISPLAY_NAME)
+            projectionList.add(MediaStore.Images.Media.RELATIVE_PATH)
+            projectionList.add(MediaStore.Images.Media.ORIENTATION)
+        } else {
+            @Suppress("DEPRECATION")
+            projectionList.add(MediaStore.Images.Media.DATA)
+            projectionList.add(MediaStore.Images.Media.ORIENTATION)
+        }
+
+        val sortOrder = "${MediaStore.Images.Media.DATE_ADDED} DESC"
+        val selection = "${MediaStore.Images.Media.SIZE} > 0"
+
+        runCatching {
+            context.contentResolver.query(
+                MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                projectionList.toTypedArray(),
+                selection,
+                null,
+                sortOrder
+            )?.use { cursor ->
+                val idCol = cursor.getColumnIndexOrThrow(MediaStore.Images.Media._ID)
+                val nameCol = cursor.getColumnIndex(MediaStore.Images.Media.DISPLAY_NAME)
+                val takenCol = cursor.getColumnIndex(MediaStore.Images.Media.DATE_TAKEN)
+                val addedCol = cursor.getColumnIndex(MediaStore.Images.Media.DATE_ADDED)
+                val modifiedCol = cursor.getColumnIndex(MediaStore.Images.Media.DATE_MODIFIED)
+                val widthCol = cursor.getColumnIndex(MediaStore.Images.Media.WIDTH)
+                val heightCol = cursor.getColumnIndex(MediaStore.Images.Media.HEIGHT)
+                val orientationCol = cursor.getColumnIndex(MediaStore.Images.Media.ORIENTATION)
+                val bucketCol = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    cursor.getColumnIndex(MediaStore.Images.Media.BUCKET_DISPLAY_NAME)
+                } else -1
+                val relPathCol = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    cursor.getColumnIndex(MediaStore.Images.Media.RELATIVE_PATH)
+                } else -1
+                @Suppress("DEPRECATION")
+                val dataCol = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+                    cursor.getColumnIndex(MediaStore.Images.Media.DATA)
+                } else -1
+
+                val cal = Calendar.getInstance()
+                while (cursor.moveToNext() && results.size < limit) {
+                    val id = cursor.getLong(idCol)
+                    val contentUri = Uri.withAppendedPath(
+                        MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                        id.toString()
+                    ).toString()
+
+                    val displayName = if (nameCol >= 0) {
+                        cursor.getString(nameCol)?.takeIf { it.isNotBlank() } ?: "Photo_$id.jpg"
+                    } else "Photo_$id.jpg"
+
+                    val takenMs = if (takenCol >= 0) cursor.getLong(takenCol) else 0L
+                    val addedSec = if (addedCol >= 0) cursor.getLong(addedCol) else 0L
+                    val modifiedSec = if (modifiedCol >= 0) cursor.getLong(modifiedCol) else 0L
+                    val timestamp = when {
+                        takenMs > 0L -> takenMs
+                        addedSec > 0L -> addedSec * 1000L
+                        modifiedSec > 0L -> modifiedSec * 1000L
+                        else -> System.currentTimeMillis()
+                    }
+                    cal.timeInMillis = timestamp
+                    val year = cal.get(Calendar.YEAR).coerceIn(1990, 2100)
+
+                    val rawW = if (widthCol >= 0) cursor.getInt(widthCol) else 0
+                    val rawH = if (heightCol >= 0) cursor.getInt(heightCol) else 0
+                    val orient = if (orientationCol >= 0) cursor.getInt(orientationCol) else 0
+                    val swap = orient == 90 || orient == 270
+                    val w = if (swap) rawH else rawW
+                    val h = if (swap) rawW else rawH
+                    val aspectRatio = if (w > 0 && h > 0) {
+                        (w.toFloat() / h.toFloat()).coerceIn(0.45f, 2.2f)
+                    } else 1.333f
+
+                    val rawBucket = when {
+                        bucketCol >= 0 -> cursor.getString(bucketCol)
+                        relPathCol >= 0 -> cursor.getString(relPathCol)
+                            ?.trim('/')
+                            ?.substringAfterLast('/')
+                        dataCol >= 0 -> cursor.getString(dataCol)
+                            ?.let { File(it).parentFile?.name }
+                        else -> null
+                    }
+                    val categoryName = normalizeCategoryName(rawBucket)
+
+                    results.add(
+                        PhotoEntity(
+                            storagePath = contentUri,
+                            originalUri = contentUri,
+                            displayName = displayName,
+                            takenTimestamp = timestamp,
+                            year = year,
+                            latitude = null,
+                            longitude = null,
+                            locationName = categoryName,
+                            aspectRatio = aspectRatio,
+                            caption = ""
+                        )
+                    )
+                }
+            }
+        }
+        results
+    }
+
+    private fun normalizeCategoryName(rawBucket: String?): String {
+        val trimmed = rawBucket?.trim().orEmpty()
+        if (trimmed.isBlank()) return "My Photos"
+        return when (trimmed.lowercase(Locale.US)) {
+            "camera", "dcim" -> "Camera Roll"
+            "whatsapp images", "whatsapp" -> "WhatsApp"
+            "screenshots", "screenshot" -> "Screenshots"
+            "download", "downloads" -> "Downloads"
+            "pictures" -> "Pictures"
+            else -> trimmed
+        }
     }
 
     /**

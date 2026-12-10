@@ -1,10 +1,13 @@
 package com.example.ui.reader
 
+import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -42,7 +45,11 @@ import androidx.compose.material.icons.rounded.CollectionsBookmark
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material.icons.rounded.TouchApp
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.LocalCafe
+import androidx.compose.material.icons.rounded.WbSunny
+import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.ViewInAr
 import androidx.compose.material.icons.rounded.VolumeOff
 import androidx.compose.material.icons.rounded.VolumeUp
@@ -78,7 +85,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -97,6 +107,7 @@ import com.example.data.model.PageLayoutType
 import com.example.data.model.PhotoEntity
 import com.example.data.model.photoIdList
 import com.example.render.CameraAngleState
+import com.example.render.PageBitmapRenderer
 import com.example.share.AlbumShareHelper
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -117,6 +128,7 @@ fun BookReaderScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val controller = remember(context) { ThreeJsBookController(context.applicationContext) }
+    val pageRenderer = remember(context) { PageBitmapRenderer(context.applicationContext) }
     var activeSpread by remember(bookWithPages?.book?.id) {
         mutableIntStateOf(bookWithPages?.book?.lastOpenedSpread ?: 0)
     }
@@ -127,6 +139,10 @@ fun BookReaderScreen(
     var cameraAngle by remember { mutableStateOf(CameraAngleState()) }
     var isBookmarked by remember { mutableStateOf(false) }
     var showMoreActions by remember { mutableStateOf(false) }
+    var showQuickPresets by remember { mutableStateOf(false) }
+    var activePresetKey by remember { mutableStateOf("FLOATING_STUDIO") }
+    var fullScreenViewerPhotos by remember { mutableStateOf<List<PhotoEntity>>(emptyList()) }
+    var fullScreenViewerIndex by remember { mutableIntStateOf(0) }
 
     val triggerClose: () -> Unit = {
         if (!isClosing) {
@@ -137,7 +153,7 @@ fun BookReaderScreen(
         }
     }
 
-    BackHandler(enabled = !showCustomizeSheet) {
+    BackHandler(enabled = !showCustomizeSheet && fullScreenViewerPhotos.isEmpty()) {
         triggerClose()
     }
 
@@ -156,6 +172,25 @@ fun BookReaderScreen(
                 },
                 onCameraAngleChanged = { angle ->
                     cameraAngle = angle
+                },
+                onPageLongPressed = { pageIndex, normX, normY ->
+                    val sortedPages = bookWithPages.pages.sortedBy { it.pageIndex }
+                    val page = sortedPages.getOrNull(pageIndex)
+                    if (page != null) {
+                        val pagePhotos = page.photoIdList().mapNotNull { bookWithPages.photos[it] }
+                        if (pagePhotos.isNotEmpty()) {
+                            val tapped = pageRenderer.findPhotoAtNormalizedPoint(
+                                page = page,
+                                photosMap = bookWithPages.photos,
+                                isLeftSide = (pageIndex % 2 == 0),
+                                normX = normX,
+                                normY = normY
+                            )
+                            val startIdx = pagePhotos.indexOfFirst { it.id == tapped?.id }.coerceAtLeast(0)
+                            fullScreenViewerPhotos = pagePhotos
+                            fullScreenViewerIndex = startIdx
+                        }
+                    }
                 },
                 modifier = Modifier
                     .fillMaxSize()
@@ -263,31 +298,109 @@ fun BookReaderScreen(
                                     onClick = { controller.adjustZoom(0.88f); showMoreActions = false }
                                 )
                                 DropdownMenuItem(
+                                    text = { Text("Studio Fan View") },
+                                    onClick = {
+                                        activePresetKey = "STUDIO_FAN"
+                                        controller.setViewPreset("STUDIO_FAN")
+                                        showMoreActions = false
+                                    },
+                                    leadingIcon = { Icon(Icons.Rounded.AutoAwesome, contentDescription = null) },
+                                    trailingIcon = if (activePresetKey == "STUDIO_FAN") {
+                                        { Icon(Icons.Rounded.Check, contentDescription = "Active") }
+                                    } else null
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Sunlit Desk View") },
+                                    onClick = {
+                                        activePresetKey = "SUNLIT_DESK"
+                                        controller.setViewPreset("SUNLIT_DESK")
+                                        showMoreActions = false
+                                    },
+                                    leadingIcon = { Icon(Icons.Rounded.LocalCafe, contentDescription = null) },
+                                    trailingIcon = if (activePresetKey == "SUNLIT_DESK") {
+                                        { Icon(Icons.Rounded.Check, contentDescription = "Active") }
+                                    } else null
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Sunlit Held View") },
+                                    onClick = {
+                                        activePresetKey = "SUNLIT_HANDHELD"
+                                        controller.setViewPreset("SUNLIT_HANDHELD")
+                                        showMoreActions = false
+                                    },
+                                    leadingIcon = { Icon(Icons.Rounded.WbSunny, contentDescription = null) },
+                                    trailingIcon = if (activePresetKey == "SUNLIT_HANDHELD") {
+                                        { Icon(Icons.Rounded.Check, contentDescription = "Active") }
+                                    } else null
+                                )
+                                DropdownMenuItem(
                                     text = { Text("Floating Studio • Open Book") },
-                                    onClick = { controller.setViewPreset("FLOATING_STUDIO"); showMoreActions = false },
-                                    leadingIcon = { Icon(Icons.Rounded.ViewInAr, contentDescription = null) }
+                                    onClick = {
+                                        activePresetKey = "FLOATING_STUDIO"
+                                        controller.setViewPreset("FLOATING_STUDIO")
+                                        showMoreActions = false
+                                    },
+                                    leadingIcon = { Icon(Icons.Rounded.ViewInAr, contentDescription = null) },
+                                    trailingIcon = if (activePresetKey == "FLOATING_STUDIO") {
+                                        { Icon(Icons.Rounded.Check, contentDescription = "Active") }
+                                    } else null
                                 )
                                 DropdownMenuItem(
                                     text = { Text("Handheld Reading • Close-up") },
-                                    onClick = { controller.setViewPreset("HANDHELD_READING"); showMoreActions = false },
-                                    leadingIcon = { Icon(Icons.Rounded.TouchApp, contentDescription = null) }
+                                    onClick = {
+                                        activePresetKey = "HANDHELD_READING"
+                                        controller.setViewPreset("HANDHELD_READING")
+                                        showMoreActions = false
+                                    },
+                                    leadingIcon = { Icon(Icons.Rounded.CameraAlt, contentDescription = null) },
+                                    trailingIcon = if (activePresetKey == "HANDHELD_READING") {
+                                        { Icon(Icons.Rounded.Check, contentDescription = "Active") }
+                                    } else null
                                 )
                                 DropdownMenuItem(
                                     text = { Text("Warm Wooden Desk • Photo Book") },
-                                    onClick = { controller.setViewPreset("WARM_DESK"); showMoreActions = false },
-                                    leadingIcon = { Icon(Icons.Rounded.CollectionsBookmark, contentDescription = null) }
+                                    onClick = {
+                                        activePresetKey = "WARM_DESK"
+                                        controller.setViewPreset("WARM_DESK")
+                                        showMoreActions = false
+                                    },
+                                    leadingIcon = { Icon(Icons.Rounded.CollectionsBookmark, contentDescription = null) },
+                                    trailingIcon = if (activePresetKey == "WARM_DESK") {
+                                        { Icon(Icons.Rounded.Check, contentDescription = "Active") }
+                                    } else null
                                 )
                                 DropdownMenuItem(
                                     text = { Text("3/4 Desk View") },
-                                    onClick = { controller.setCameraPreset(-14f, 32f, 1.0f); showMoreActions = false }
+                                    onClick = {
+                                        activePresetKey = "DESK_3_4"
+                                        controller.setCameraPreset(-14f, 32f, 1.0f)
+                                        showMoreActions = false
+                                    },
+                                    trailingIcon = if (activePresetKey == "DESK_3_4") {
+                                        { Icon(Icons.Rounded.Check, contentDescription = "Active") }
+                                    } else null
                                 )
                                 DropdownMenuItem(
                                     text = { Text("Hero View") },
-                                    onClick = { controller.setCameraPreset(0f, 22f, 1.08f); showMoreActions = false }
+                                    onClick = {
+                                        activePresetKey = "HERO"
+                                        controller.setCameraPreset(0f, 22f, 1.08f)
+                                        showMoreActions = false
+                                    },
+                                    trailingIcon = if (activePresetKey == "HERO") {
+                                        { Icon(Icons.Rounded.Check, contentDescription = "Active") }
+                                    } else null
                                 )
                                 DropdownMenuItem(
                                     text = { Text("Top Read View") },
-                                    onClick = { controller.setCameraPreset(0f, 66f, 1.15f); showMoreActions = false }
+                                    onClick = {
+                                        activePresetKey = "TOP_READ"
+                                        controller.setCameraPreset(0f, 66f, 1.15f)
+                                        showMoreActions = false
+                                    },
+                                    trailingIcon = if (activePresetKey == "TOP_READ") {
+                                        { Icon(Icons.Rounded.Check, contentDescription = "Active") }
+                                    } else null
                                 )
                             }
                         }
@@ -295,32 +408,73 @@ fun BookReaderScreen(
                 }
             }
 
-            // Dark walnut spread counter and page-turn arrows from the reference
-            Surface(
+            // Bottom quick view presets + dark walnut spread counter
+            Column(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .navigationBarsPadding()
                     .padding(horizontal = 14.dp, vertical = 12.dp),
-                shape = RoundedCornerShape(28.dp),
-                color = Color(0xE62B1D16),
-                shadowElevation = 8.dp
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    IconButton(onClick = { controller.turnPrevious() }, modifier = Modifier.testTag("prev_page_button")) {
-                        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, contentDescription = stringResource(R.string.action_prev_page), tint = Color.White)
+                AnimatedVisibility(visible = showQuickPresets) {
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        contentPadding = PaddingValues(horizontal = 6.dp)
+                    ) {
+                        val presets = listOf(
+                            Triple("STUDIO_FAN", "Studio Fan", { controller.setViewPreset("STUDIO_FAN") }),
+                            Triple("SUNLIT_DESK", "Sunlit Desk", { controller.setViewPreset("SUNLIT_DESK") }),
+                            Triple("SUNLIT_HANDHELD", "Sunlit Held", { controller.setViewPreset("SUNLIT_HANDHELD") }),
+                            Triple("HERO", "Hero View", { controller.setCameraPreset(0f, 22f, 1.08f) }),
+                            Triple("TOP_READ", "Top Read", { controller.setCameraPreset(0f, 66f, 1.15f) }),
+                            Triple("DESK_3_4", "3/4 Desk", { controller.setCameraPreset(-14f, 32f, 1.0f) })
+                        )
+                        items(presets, key = { it.first }) { (key, label, action) ->
+                            AnglePresetChip(
+                                label = label,
+                                selected = activePresetKey == key,
+                                onClick = {
+                                    activePresetKey = key
+                                    action()
+                                }
+                            )
+                        }
                     }
-                    Text(
-                        text = (activeSpread + 1).toString() + " / " + bookWithPages.totalSpreads,
-                        color = Color.White,
-                        style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.padding(horizontal = 8.dp)
-                    )
-                    IconButton(onClick = { controller.turnNext() }, modifier = Modifier.testTag("next_page_button")) {
-                        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = stringResource(R.string.action_next_page), tint = Color.White)
+                }
+
+                Surface(
+                    shape = RoundedCornerShape(28.dp),
+                    color = Color(0xE62B1D16),
+                    shadowElevation = 8.dp
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        IconButton(onClick = { controller.turnPrevious() }, modifier = Modifier.testTag("prev_page_button")) {
+                            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, contentDescription = stringResource(R.string.action_prev_page), tint = Color.White)
+                        }
+                        Text(
+                            text = (activeSpread + 1).toString() + " / " + bookWithPages.totalSpreads,
+                            color = Color.White,
+                            style = MaterialTheme.typography.titleMedium,
+                            modifier = Modifier.padding(horizontal = 6.dp)
+                        )
+                        IconButton(onClick = { controller.turnNext() }, modifier = Modifier.testTag("next_page_button")) {
+                            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = stringResource(R.string.action_next_page), tint = Color.White)
+                        }
+                        IconButton(
+                            onClick = { showQuickPresets = !showQuickPresets },
+                            modifier = Modifier.testTag("toggle_view_presets_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.CameraAlt,
+                                contentDescription = "3D View Presets",
+                                tint = if (showQuickPresets) Color(0xFFE5B84F) else Color.White.copy(alpha = 0.9f)
+                            )
+                        }
                     }
                 }
             }
@@ -345,24 +499,230 @@ fun BookReaderScreen(
                     }
                 )
             }
+
+            if (fullScreenViewerPhotos.isNotEmpty()) {
+                FullScreenPhotoViewerDialog(
+                    photos = fullScreenViewerPhotos,
+                    initialIndex = fullScreenViewerIndex,
+                    onDismiss = { fullScreenViewerPhotos = emptyList() }
+                )
+            }
         }
     }
 }
 
 @Composable
-private fun AnglePresetChip(label: String, onClick: () -> Unit) {
+private fun FullScreenPhotoViewerDialog(
+    photos: List<PhotoEntity>,
+    initialIndex: Int,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var currentIndex by remember(photos, initialIndex) {
+        mutableIntStateOf(initialIndex.coerceIn(0, (photos.size - 1).coerceAtLeast(0)))
+    }
+    val photo = photos.getOrNull(currentIndex) ?: return
+
+    var scale by remember(photo.id) { mutableStateOf(1f) }
+    var offset by remember(photo.id) { mutableStateOf(Offset.Zero) }
+
+    val model: Any = remember(photo.storagePath) {
+        when {
+            photo.storagePath.startsWith("drawable://") -> {
+                val resName = photo.storagePath.removePrefix("drawable://")
+                context.resources.getIdentifier(resName, "drawable", context.packageName)
+            }
+            photo.storagePath.startsWith("content://") -> Uri.parse(photo.storagePath)
+            else -> photo.storagePath
+        }
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false
+        )
+    ) {
+        BackHandler { onDismiss() }
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color(0xFF120E0C))
+                .testTag("fullscreen_photo_viewer")
+        ) {
+            Image(
+                painter = rememberAsyncImagePainter(model = model),
+                contentDescription = photo.displayName,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .pointerInput(photo.id) {
+                        detectTransformGestures { _, pan, zoom, _ ->
+                            val newScale = (scale * zoom).coerceIn(1f, 4.5f)
+                            scale = newScale
+                            offset = if (newScale > 1.01f) {
+                                offset + pan
+                            } else {
+                                Offset.Zero
+                            }
+                        }
+                    }
+                    .pointerInput(photo.id) {
+                        detectTapGestures(
+                            onDoubleTap = {
+                                if (scale > 1.2f) {
+                                    scale = 1f
+                                    offset = Offset.Zero
+                                } else {
+                                    scale = 2.4f
+                                }
+                            }
+                        )
+                    }
+                    .graphicsLayer {
+                        scaleX = scale
+                        scaleY = scale
+                        translationX = offset.x
+                        translationY = offset.y
+                    }
+            )
+
+            // Top action bar
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .align(Alignment.TopCenter)
+                    .statusBarsPadding()
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(shape = CircleShape, color = Color(0xAA2B1D16)) {
+                    IconButton(
+                        onClick = onDismiss,
+                        modifier = Modifier.testTag("close_photo_viewer_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = "Close photo",
+                            tint = Color.White
+                        )
+                    }
+                }
+
+                if (photos.size > 1) {
+                    Surface(shape = RoundedCornerShape(18.dp), color = Color(0xAA2B1D16)) {
+                        Text(
+                            text = "${currentIndex + 1} / ${photos.size}",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = Color.White,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                        )
+                    }
+                }
+
+                Surface(shape = CircleShape, color = Color(0xAA2B1D16)) {
+                    IconButton(
+                        onClick = {
+                            scope.launch {
+                                runCatching { AlbumShareHelper.sharePhoto(context, photo) }
+                            }
+                        },
+                        modifier = Modifier.testTag("share_single_photo_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Share,
+                            contentDescription = "Share photo",
+                            tint = Color.White
+                        )
+                    }
+                }
+            }
+
+            // Bottom metadata & multi-photo page switcher
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = Color(0xCC221712),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 16.dp)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    if (photos.size > 1) {
+                        IconButton(
+                            onClick = { if (currentIndex > 0) currentIndex-- },
+                            enabled = currentIndex > 0
+                        ) {
+                            Icon(
+                                Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                                contentDescription = "Previous photo on page",
+                                tint = if (currentIndex > 0) Color.White else Color.White.copy(alpha = 0.3f)
+                            )
+                        }
+                    }
+
+                    Column(modifier = Modifier.weight(1f, fill = false)) {
+                        Text(
+                            text = photo.locationName.ifBlank { "Memory" } + " • " + photo.year,
+                            style = MaterialTheme.typography.titleSmall,
+                            color = Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = photo.caption.ifBlank { photo.displayName },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color.White.copy(alpha = 0.78f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    if (photos.size > 1) {
+                        IconButton(
+                            onClick = { if (currentIndex < photos.lastIndex) currentIndex++ },
+                            enabled = currentIndex < photos.lastIndex
+                        ) {
+                            Icon(
+                                Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                contentDescription = "Next photo on page",
+                                tint = if (currentIndex < photos.lastIndex) Color.White else Color.White.copy(alpha = 0.3f)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AnglePresetChip(
+    label: String,
+    selected: Boolean = false,
+    onClick: () -> Unit
+) {
     Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.90f),
-        shadowElevation = 3.dp,
+        shape = RoundedCornerShape(18.dp),
+        color = if (selected) Color(0xFFE5B84F) else Color(0xE62B1D16),
+        shadowElevation = 4.dp,
         modifier = Modifier
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(18.dp))
             .clickable(onClick = onClick)
     ) {
         Text(
             text = label,
             style = MaterialTheme.typography.labelMedium,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            color = if (selected) Color(0xFF2B1D16) else Color.White,
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp)
         )
     }
 }

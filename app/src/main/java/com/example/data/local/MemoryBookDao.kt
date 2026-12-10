@@ -101,6 +101,9 @@ interface MemoryBookDao {
     @Query("SELECT * FROM photos WHERE originalUri = :uri LIMIT 1")
     suspend fun findPhotoByOriginalUri(uri: String): PhotoEntity?
 
+    @Query("SELECT originalUri FROM photos")
+    suspend fun getAllOriginalUris(): List<String>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertPhoto(photo: PhotoEntity): Long
 

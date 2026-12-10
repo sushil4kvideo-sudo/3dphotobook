@@ -6,12 +6,15 @@ import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
+import android.media.ExifInterface
+import android.net.Uri
 import androidx.core.content.res.ResourcesCompat
 import com.example.R
 import com.example.data.model.BookEntity
@@ -627,43 +630,200 @@ class PageBitmapRenderer(private val context: Context) {
         return bitmap
     }
 
-    fun loadBitmap(storagePath: String, maxDim: Int): Bitmap? {
-        return runCatching {
-            if (storagePath.startsWith("drawable://")) {
-                val resName = storagePath.removePrefix("drawable://")
-                val resId = context.resources.getIdentifier(resName, "drawable", context.packageName)
-                if (resId == 0) return null
-                val opts = BitmapFactory.Options().apply {
-                    inJustDecodeBounds = true
-                    inScaled = false
+    /**
+     * Resolves which PhotoEntity lies under normalized page coordinates (normX, normY in [0..1])
+     * using the exact same layout geometry as renderPageBitmap.
+     */
+    fun findPhotoAtNormalizedPoint(
+        page: BookPageEntity,
+        photosMap: Map<Long, PhotoEntity>,
+        isLeftSide: Boolean,
+        normX: Float,
+        normY: Float
+    ): PhotoEntity? {
+        val photos = page.photoIdList().mapNotNull { photosMap[it] }
+        if (photos.isEmpty()) return null
+        if (photos.size == 1 || page.layoutType == PageLayoutType.FULL_BLEED) {
+            return photos.first()
+        }
+
+        val width = 1000f
+        val height = 1250f
+        val innerMargin = width * 0.075f
+        val outerMargin = width * 0.055f
+        val leftPad = if (isLeftSide) outerMargin else innerMargin
+        val rightPad = if (isLeftSide) innerMargin else outerMargin
+        val topPad = height * 0.055f
+        val footerHeight = height * 0.115f
+        val contentRect = RectF(leftPad, topPad, width - rightPad, height - footerHeight)
+        val gap = width * 0.022f
+
+        val px = (normX.coerceIn(0f, 1f) * width).coerceIn(contentRect.left, contentRect.right)
+        val py = (normY.coerceIn(0f, 1f) * height).coerceIn(contentRect.top, contentRect.bottom)
+
+        val rects: List<RectF> = when {
+            page.layoutType == PageLayoutType.TWO_SPLIT || photos.size == 2 -> {
+                val splitHorizontal = photos[0].aspectRatio < 1.0f && photos[1].aspectRatio < 1.0f
+                if (splitHorizontal) {
+                    val midX = contentRect.centerX()
+                    listOf(
+                        RectF(contentRect.left, contentRect.top, midX - gap / 2f, contentRect.bottom),
+                        RectF(midX + gap / 2f, contentRect.top, contentRect.right, contentRect.bottom)
+                    )
+                } else {
+                    val midY = contentRect.centerY()
+                    listOf(
+                        RectF(contentRect.left, contentRect.top, contentRect.right, midY - gap / 2f),
+                        RectF(contentRect.left, midY + gap / 2f, contentRect.right, contentRect.bottom)
+                    )
                 }
-                BitmapFactory.decodeResource(context.resources, resId, opts)
-                val largest = max(opts.outWidth, opts.outHeight).coerceAtLeast(1)
-                var sample = 1
-                while (largest / sample > maxDim) sample *= 2
-                BitmapFactory.decodeResource(
-                    context.resources,
-                    resId,
-                    BitmapFactory.Options().apply {
-                        inSampleSize = sample
-                        inScaled = false
-                        inPreferredConfig = Bitmap.Config.ARGB_8888
-                    }
+            }
+            page.layoutType == PageLayoutType.THREE_COLLAGE ||
+                (page.layoutType == PageLayoutType.TRAVEL_FEATURE && photos.size >= 3) -> {
+                val topSplitY = contentRect.top + contentRect.height() * (
+                    if (page.layoutType == PageLayoutType.TRAVEL_FEATURE) 0.50f else 0.54f
                 )
-            } else {
-                val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                BitmapFactory.decodeFile(storagePath, opts)
-                val largest = max(opts.outWidth, opts.outHeight).coerceAtLeast(1)
-                var sample = 1
-                while (largest / sample > maxDim) sample *= 2
-                BitmapFactory.decodeFile(
-                    storagePath,
-                    BitmapFactory.Options().apply {
-                        inSampleSize = sample
-                        inPreferredConfig = Bitmap.Config.ARGB_8888
-                    }
+                val botTop = topSplitY + gap / 2f
+                val midX = contentRect.left + contentRect.width() * 0.48f
+                listOf(
+                    RectF(contentRect.left, contentRect.top, contentRect.right, topSplitY - gap / 2f),
+                    RectF(contentRect.left, botTop, midX - gap / 2f, contentRect.bottom),
+                    RectF(midX + gap / 2f, botTop, contentRect.right, contentRect.bottom)
                 )
             }
+            page.layoutType == PageLayoutType.FIVE_COLLAGE && photos.size >= 5 -> {
+                val heroRight = contentRect.left + contentRect.width() * 0.47f
+                val gridLeft = heroRight + gap / 2f
+                val gridMidX = gridLeft + (contentRect.right - gridLeft) / 2f
+                val gridMidY = contentRect.centerY()
+                listOf(
+                    RectF(contentRect.left, contentRect.top, heroRight - gap / 2f, contentRect.bottom),
+                    RectF(gridLeft, contentRect.top, gridMidX - gap / 2f, gridMidY - gap / 2f),
+                    RectF(gridMidX + gap / 2f, contentRect.top, contentRect.right, gridMidY - gap / 2f),
+                    RectF(gridLeft, gridMidY + gap / 2f, gridMidX - gap / 2f, contentRect.bottom),
+                    RectF(gridMidX + gap / 2f, gridMidY + gap / 2f, contentRect.right, contentRect.bottom)
+                )
+            }
+            else -> {
+                val midX = contentRect.centerX()
+                val midY = contentRect.centerY()
+                listOf(
+                    RectF(contentRect.left, contentRect.top, midX - gap / 2f, midY - gap / 2f),
+                    RectF(midX + gap / 2f, contentRect.top, contentRect.right, midY - gap / 2f),
+                    RectF(contentRect.left, midY + gap / 2f, midX - gap / 2f, contentRect.bottom),
+                    RectF(midX + gap / 2f, midY + gap / 2f, contentRect.right, contentRect.bottom)
+                )
+            }
+        }
+
+        val hitIdx = rects.indexOfFirst { it.contains(px, py) }
+        if (hitIdx in photos.indices) return photos[hitIdx]
+
+        // Nearest frame center fallback if user long-pressed slightly on a gap
+        var bestIdx = 0
+        var bestDist = Float.MAX_VALUE
+        rects.forEachIndexed { i, r ->
+            if (i < photos.size) {
+                val dx = px - r.centerX()
+                val dy = py - r.centerY()
+                val d = dx * dx + dy * dy
+                if (d < bestDist) {
+                    bestDist = d
+                    bestIdx = i
+                }
+            }
+        }
+        return photos.getOrNull(bestIdx)
+    }
+
+    fun loadBitmap(storagePath: String, maxDim: Int): Bitmap? {
+        return runCatching {
+            when {
+                storagePath.startsWith("drawable://") -> {
+                    val resName = storagePath.removePrefix("drawable://")
+                    val resId = context.resources.getIdentifier(resName, "drawable", context.packageName)
+                    if (resId == 0) return null
+                    val opts = BitmapFactory.Options().apply {
+                        inJustDecodeBounds = true
+                        inScaled = false
+                    }
+                    BitmapFactory.decodeResource(context.resources, resId, opts)
+                    val largest = max(opts.outWidth, opts.outHeight).coerceAtLeast(1)
+                    var sample = 1
+                    while (largest / sample > maxDim) sample *= 2
+                    BitmapFactory.decodeResource(
+                        context.resources,
+                        resId,
+                        BitmapFactory.Options().apply {
+                            inSampleSize = sample
+                            inScaled = false
+                            inPreferredConfig = Bitmap.Config.ARGB_8888
+                        }
+                    )
+                }
+                storagePath.startsWith("content://") -> {
+                    val uri = Uri.parse(storagePath)
+                    val resolver = context.contentResolver
+                    var orientation = ExifInterface.ORIENTATION_NORMAL
+                    runCatching {
+                        resolver.openInputStream(uri)?.use { stream ->
+                            orientation = ExifInterface(stream).getAttributeInt(
+                                ExifInterface.TAG_ORIENTATION,
+                                ExifInterface.ORIENTATION_NORMAL
+                            )
+                        }
+                    }
+                    val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    resolver.openInputStream(uri)?.use { stream ->
+                        BitmapFactory.decodeStream(stream, null, opts)
+                    }
+                    val largest = max(opts.outWidth, opts.outHeight).coerceAtLeast(1)
+                    var sample = 1
+                    while (largest / sample > maxDim) sample *= 2
+                    val raw = resolver.openInputStream(uri)?.use { stream ->
+                        BitmapFactory.decodeStream(
+                            stream,
+                            null,
+                            BitmapFactory.Options().apply {
+                                inSampleSize = sample
+                                inPreferredConfig = Bitmap.Config.ARGB_8888
+                            }
+                        )
+                    } ?: return null
+                    rotateBitmapByExif(raw, orientation)
+                }
+                else -> {
+                    val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    BitmapFactory.decodeFile(storagePath, opts)
+                    val largest = max(opts.outWidth, opts.outHeight).coerceAtLeast(1)
+                    var sample = 1
+                    while (largest / sample > maxDim) sample *= 2
+                    BitmapFactory.decodeFile(
+                        storagePath,
+                        BitmapFactory.Options().apply {
+                            inSampleSize = sample
+                            inPreferredConfig = Bitmap.Config.ARGB_8888
+                        }
+                    )
+                }
+            }
         }.getOrNull()
+    }
+
+    private fun rotateBitmapByExif(bitmap: Bitmap, orientation: Int): Bitmap {
+        val matrix = Matrix()
+        when (orientation) {
+            ExifInterface.ORIENTATION_ROTATE_90 -> matrix.postRotate(90f)
+            ExifInterface.ORIENTATION_ROTATE_180 -> matrix.postRotate(180f)
+            ExifInterface.ORIENTATION_ROTATE_270 -> matrix.postRotate(270f)
+            ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.postScale(-1f, 1f)
+            ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.postScale(1f, -1f)
+            else -> return bitmap
+        }
+        val rotated = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
+        if (rotated !== bitmap) {
+            bitmap.recycle()
+        }
+        return rotated
     }
 }
