@@ -30,14 +30,28 @@ import kotlinx.coroutines.withContext
 
 private const val AUTH_TAG = "GoogleAuthHelper"
 
+tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is android.content.ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
+
 internal fun safeFirebaseAuth(context: Context): FirebaseAuth? {
-    return runCatching {
+    return try {
         val appContext = context.applicationContext
         if (FirebaseApp.getApps(appContext).isEmpty()) {
             FirebaseApp.initializeApp(appContext)
         }
-        if (FirebaseApp.getApps(appContext).isEmpty()) null else Firebase.auth
-    }.getOrNull()
+        if (FirebaseApp.getApps(appContext).isEmpty()) {
+            Log.e(AUTH_TAG, "FirebaseApp failed to initialize (check google-services.json)")
+            null
+        } else {
+            Firebase.auth
+        }
+    } catch (e: Throwable) {
+        Log.e(AUTH_TAG, "Error initializing FirebaseAuth", e)
+        null
+    }
 }
 
 internal fun safeCurrentUserFlow(context: Context): Flow<FirebaseUser?> {
@@ -142,7 +156,7 @@ fun onGoogleSignInClicked(
 
     scope.launch {
         try {
-            val activity = context as? Activity
+            val activity = context.findActivity()
                 ?: throw IllegalStateException("Google Sign-In requires an Activity context.")
             val cred = credentialManager.getCredential(activity, request).credential
             if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {

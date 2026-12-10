@@ -53,6 +53,7 @@ class GooglePhotosViewModel(
     }
 
     fun startLinkOrImport(
+        hostContext: Context,
         onNeedResolution: (IntentSender) -> Unit,
         onLaunchPicker: (String) -> Unit
     ) {
@@ -67,7 +68,7 @@ class GooglePhotosViewModel(
                     statusMessage = null
                 )
             }
-            when (val outcome = requestGooglePhotosAuthorization(appContext, accountEmail)) {
+            when (val outcome = requestGooglePhotosAuthorization(hostContext, accountEmail)) {
                 is GooglePhotosAuthOutcome.Authorized -> {
                     activeAccessToken = outcome.accessToken
                     val updatedLink = GooglePhotosLinkPrefs.markLinked(
@@ -88,7 +89,7 @@ class GooglePhotosViewModel(
                     _uiState.update {
                         it.copy(
                             isAuthorizing = false,
-                            statusMessage = "Google Photos linking cancelled."
+                            errorMessage = "Google Photos permission was cancelled or declined."
                         )
                     }
                 }
@@ -106,12 +107,14 @@ class GooglePhotosViewModel(
     }
 
     fun handleAuthorizationIntentResult(
+        hostContext: Context,
+        resultCode: Int,
         intentData: Intent?,
         onLaunchPicker: (String) -> Unit
     ) {
         viewModelScope.launch {
             _uiState.update { it.copy(isAuthorizing = true, errorMessage = null) }
-            when (val outcome = extractGooglePhotosAuthFromIntent(appContext, intentData)) {
+            when (val outcome = extractGooglePhotosAuthFromIntent(hostContext, resultCode, intentData)) {
                 is GooglePhotosAuthOutcome.Authorized -> {
                     activeAccessToken = outcome.accessToken
                     val updatedLink = GooglePhotosLinkPrefs.markLinked(
@@ -127,7 +130,7 @@ class GooglePhotosViewModel(
                     _uiState.update {
                         it.copy(
                             isAuthorizing = false,
-                            statusMessage = "Google Photos linking cancelled."
+                            errorMessage = "Google Photos permission was cancelled. Tap Link Google Photos and approve access to continue."
                         )
                     }
                 }

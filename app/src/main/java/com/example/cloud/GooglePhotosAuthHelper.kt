@@ -1,10 +1,12 @@
 package com.example.cloud
 
 import android.accounts.Account
+import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.content.IntentSender
 import android.util.Log
+import com.example.auth.findActivity
 import com.google.android.gms.auth.api.identity.AuthorizationRequest
 import com.google.android.gms.auth.api.identity.Identity
 import com.google.android.gms.common.api.ApiException
@@ -87,16 +89,22 @@ object GooglePhotosLinkPrefs {
 }
 
 suspend fun requestGooglePhotosAuthorization(
-    context: Context,
+    hostContext: Context,
     accountEmail: String?
 ): GooglePhotosAuthOutcome {
+    val activity = hostContext.findActivity()
+    val client = if (activity != null) {
+        Identity.getAuthorizationClient(activity)
+    } else {
+        Identity.getAuthorizationClient(hostContext)
+    }
     return try {
         val requestBuilder = AuthorizationRequest.Builder()
             .setRequestedScopes(listOf(Scope(GOOGLE_PHOTOS_PICKER_SCOPE)))
         if (!accountEmail.isNullOrBlank()) {
             requestBuilder.setAccount(Account(accountEmail, "com.google"))
         }
-        val result = Identity.getAuthorizationClient(context)
+        val result = client
             .authorize(requestBuilder.build())
             .await()
 
@@ -119,16 +127,7 @@ suspend fun requestGooglePhotosAuthorization(
     } catch (e: CancellationException) {
         throw e
     } catch (e: ApiException) {
-        Log.w(GPHOTOS_AUTH_TAG, "AuthorizationClient ApiException code=${e.statusCode}", e)
-        when (e.statusCode) {
-            CommonStatusCodes.CANCELED, 16 -> GooglePhotosAuthOutcome.Cancelled
-            CommonStatusCodes.DEVELOPER_ERROR -> GooglePhotosAuthOutcome.Error(
-                "Google Photos OAuth client is not configured for this app signature yet."
-            )
-            else -> GooglePhotosAuthOutcome.Error(
-                e.localizedMessage ?: "Google Photos authorization failed (${e.statusCode})."
-            )
-        }
+        mapApiExceptionToOutcome(e, "authorize")
     } catch (e: Exception) {
         Log.e(GPHOTOS_AUTH_TAG, "Unexpected Google Photos auth error", e)
         GooglePhotosAuthOutcome.Error(
@@ -138,32 +137,67 @@ suspend fun requestGooglePhotosAuthorization(
 }
 
 fun extractGooglePhotosAuthFromIntent(
-    context: Context,
+    hostContext: Context,
+    resultCode: Int,
     data: Intent?
 ): GooglePhotosAuthOutcome {
-    if (data == null) return GooglePhotosAuthOutcome.Cancelled
+    if (data == null) {
+        return if (resultCode == Activity.RESULT_CANCELED) {
+            GooglePhotosAuthOutcome.Cancelled
+        } else {
+            GooglePhotosAuthOutcome.Error("Google Photos permission returned no result ($resultCode).")
+        }
+    }
+
+    val activity = hostContext.findActivity()
+    val client = if (activity != null) {
+        Identity.getAuthorizationClient(activity)
+    } else {
+        Identity.getAuthorizationClient(hostContext)
+    }
+
     return try {
-        val result = Identity.getAuthorizationClient(context)
-            .getAuthorizationResultFromIntent(data)
+        val result = client.getAuthorizationResultFromIntent(data)
         val token = result.accessToken
         if (!token.isNullOrBlank()) {
             GooglePhotosAuthOutcome.Authorized(token)
+        } else if (resultCode != Activity.RESULT_OK) {
+            GooglePhotosAuthOutcome.Cancelled
         } else {
             GooglePhotosAuthOutcome.Error("Google Photos access was not granted.")
         }
     } catch (e: ApiException) {
-        Log.w(GPHOTOS_AUTH_TAG, "Intent extraction ApiException code=${e.statusCode}", e)
-        if (e.statusCode == CommonStatusCodes.CANCELED || e.statusCode == 16) {
+        mapApiExceptionToOutcome(e, "intentResult=$resultCode")
+    } catch (e: Exception) {
+        Log.e(GPHOTOS_AUTH_TAG, "Failed extracting Google Photos token", e)
+        if (resultCode == Activity.RESULT_CANCELED) {
             GooglePhotosAuthOutcome.Cancelled
         } else {
             GooglePhotosAuthOutcome.Error(
-                e.localizedMessage ?: "Google Photos authorization failed (${e.statusCode})."
+                e.localizedMessage ?: "Failed to read Google Photos permission result."
             )
         }
-    } catch (e: Exception) {
-        Log.e(GPHOTOS_AUTH_TAG, "Failed extracting Google Photos token", e)
-        GooglePhotosAuthOutcome.Error(
-            e.localizedMessage ?: "Failed to read Google Photos permission result."
+    }
+}
+
+private fun mapApiExceptionToOutcome(e: ApiException, phase: String): GooglePhotosAuthOutcome {
+    Log.w(GPHOTOS_AUTH_TAG, "AuthorizationClient ApiException ($phase) code=${e.statusCode}: ${e.statusMessage}", e)
+    return when (e.statusCode) {
+        CommonStatusCodes.CANCELED, 16 -> GooglePhotosAuthOutcome.Cancelled
+        CommonStatusCodes.DEVELOPER_ERROR -> GooglePhotosAuthOutcome.Error(
+            "OAuth configuration mismatch (DEVELOPER_ERROR 10). Check app signing SHA-1 in Google Cloud."
+        )
+        CommonStatusCodes.NETWORK_ERROR -> GooglePhotosAuthOutcome.Error(
+            "Network error while connecting to Google Photos. Check your internet connection."
+        )
+        CommonStatusCodes.SIGN_IN_REQUIRED -> GooglePhotosAuthOutcome.Error(
+            "Please sign in with your Google account on this device and try again."
+        )
+        12500 -> GooglePhotosAuthOutcome.Error(
+            "Google OAuth consent failed (12500). Verify Google Photos scope & test user access."
+        )
+        else -> GooglePhotosAuthOutcome.Error(
+            "Google Photos authorization error (${e.statusCode}): ${e.statusMessage ?: e.localizedMessage ?: "Unknown"}"
         )
     }
 }

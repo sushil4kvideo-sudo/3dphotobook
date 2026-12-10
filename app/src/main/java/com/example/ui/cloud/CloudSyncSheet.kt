@@ -79,6 +79,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.R
+import com.example.auth.findActivity
 import com.example.auth.onGoogleSignInClicked
 import com.example.auth.signOut
 import com.example.cloud.CloudAlbumsUiState
@@ -144,17 +145,17 @@ fun CloudSyncSheet(
         }
     }
 
+    val hostContext = remember(context) { context.findActivity() ?: context }
+
     val resolutionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartIntentSenderForResult()
     ) { activityResult ->
-        if (activityResult.resultCode == Activity.RESULT_OK) {
-            googlePhotosViewModel.handleAuthorizationIntentResult(
-                intentData = activityResult.data,
-                onLaunchPicker = launchExternalPicker
-            )
-        } else {
-            onStatusMessage("Google Photos permission cancelled.")
-        }
+        googlePhotosViewModel.handleAuthorizationIntentResult(
+            hostContext = hostContext,
+            resultCode = activityResult.resultCode,
+            intentData = activityResult.data,
+            onLaunchPicker = launchExternalPicker
+        )
     }
 
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -177,6 +178,7 @@ fun CloudSyncSheet(
 
     val onLinkOrImportGooglePhotos: () -> Unit = {
         googlePhotosViewModel.startLinkOrImport(
+            hostContext = hostContext,
             onNeedResolution = { sender ->
                 resolutionLauncher.launch(IntentSenderRequest.Builder(sender).build())
             },
