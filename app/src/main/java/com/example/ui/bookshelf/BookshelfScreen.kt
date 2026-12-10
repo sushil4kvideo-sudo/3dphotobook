@@ -30,6 +30,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -302,69 +304,94 @@ private fun BookshelfHeader(
     onScanMediaStoreClick: () -> Unit,
     onCloudSyncClick: () -> Unit
 ) {
-    Column(
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 18.dp, vertical = 10.dp)
+            .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(2.dp)
+        Icon(
+            imageVector = Icons.Rounded.AutoStories,
+            contentDescription = null,
+            tint = Color(0xFFE7BF72),
+            modifier = Modifier.size(28.dp)
+        )
+        Spacer(modifier = Modifier.width(8.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = "MemoryBook 3D",
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold
+                ),
+                color = MaterialTheme.colorScheme.onBackground,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = "$bookCount books • $totalPhotos memories",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        if (isImporting) {
+            CircularProgressIndicator(
+                modifier = Modifier
+                    .padding(end = 4.dp)
+                    .size(18.dp),
+                strokeWidth = 2.dp
+            )
+        }
+        IconButton(
+            onClick = onToggle3DShelf,
+            modifier = Modifier
+                .size(40.dp)
+                .testTag("toggle_3d_shelf_button")
         ) {
             Icon(
-                imageVector = Icons.Rounded.AutoStories,
-                contentDescription = null,
-                tint = Color(0xFFE7BF72),
-                modifier = Modifier.size(32.dp)
+                imageVector = if (is3DShelf) Icons.Rounded.GridView else Icons.Rounded.ViewInAr,
+                contentDescription = if (is3DShelf) "Switch to grid shelf" else "Switch to 3D shelf",
+                tint = MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier.size(20.dp)
             )
-            Spacer(modifier = Modifier.width(6.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "3D Memory Book",
-                    style = MaterialTheme.typography.titleLarge.copy(fontSize = 20.sp),
-                    color = MaterialTheme.colorScheme.onBackground,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = "Your Memories, Beautifully",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            if (isImporting) {
-                CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
-            }
-            IconButton(onClick = onToggle3DShelf, modifier = Modifier.testTag("toggle_3d_shelf_button")) {
-                Icon(
-                    imageVector = if (is3DShelf) Icons.Rounded.GridView else Icons.Rounded.ViewInAr,
-                    contentDescription = if (is3DShelf) "Switch to grid shelf" else "Switch to 3D shelf",
-                    tint = MaterialTheme.colorScheme.onBackground
-                )
-            }
-            IconButton(onClick = onCloudSyncClick) {
-                Icon(
-                    imageVector = if (isCloudSignedIn) Icons.Rounded.CloudDone else Icons.Rounded.CloudUpload,
-                    contentDescription = "Cloud backup",
-                    tint = MaterialTheme.colorScheme.onBackground
-                )
-            }
-            IconButton(onClick = onImportPhotosClick) {
-                Icon(Icons.Rounded.Search, contentDescription = "Import photos", tint = MaterialTheme.colorScheme.onBackground)
-            }
-            IconButton(onClick = onScanMediaStoreClick) {
-                Icon(Icons.Rounded.Collections, contentDescription = "Scan device photos", tint = MaterialTheme.colorScheme.onBackground)
-            }
         }
-        Text(
-            text = bookCount.toString() + " books  •  " + totalPhotos + " memories",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(start = 38.dp, top = 2.dp)
-        )
+        IconButton(
+            onClick = onCloudSyncClick,
+            modifier = Modifier.size(40.dp)
+        ) {
+            Icon(
+                imageVector = if (isCloudSignedIn) Icons.Rounded.CloudDone else Icons.Rounded.CloudUpload,
+                contentDescription = "Cloud backup",
+                tint = MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+        IconButton(
+            onClick = onImportPhotosClick,
+            modifier = Modifier.size(40.dp)
+        ) {
+            Icon(
+                Icons.Rounded.Search,
+                contentDescription = "Import photos",
+                tint = MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+        IconButton(
+            onClick = onScanMediaStoreClick,
+            modifier = Modifier.size(40.dp)
+        ) {
+            Icon(
+                Icons.Rounded.Collections,
+                contentDescription = "Scan device photos",
+                tint = MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier.size(20.dp)
+            )
+        }
     }
 }
 
@@ -373,13 +400,12 @@ private fun FilterRibbon(
     selectedFilter: ShelfFilter,
     onSelectFilter: (ShelfFilter) -> Unit
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 4.dp),
+    LazyRow(
+        modifier = Modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 2.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        ShelfFilter.entries.forEach { filter ->
+        items(ShelfFilter.entries) { filter ->
             val icon = when (filter) {
                 ShelfFilter.ALL -> Icons.Rounded.AutoStories
                 ShelfFilter.YEAR -> Icons.Rounded.CalendarMonth
@@ -395,7 +421,13 @@ private fun FilterRibbon(
                         modifier = Modifier.size(16.dp)
                     )
                 },
-                label = { Text(filter.label) },
+                label = {
+                    Text(
+                        text = filter.label,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                },
                 colors = FilterChipDefaults.filterChipColors(
                     selectedContainerColor = MaterialTheme.colorScheme.primary,
                     selectedLabelColor = MaterialTheme.colorScheme.onPrimary,

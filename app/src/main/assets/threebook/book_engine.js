@@ -50,38 +50,37 @@ renderer.toneMappingExposure = 1.06;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 container.appendChild(renderer.domElement);
 
-// Studio Lighting for glossy paper clearcoat highlights & natural gutter shadows
-const ambientLight = new THREE.AmbientLight(0xfff5ec, 0.92);
+// Studio Lighting for glossy paper clearcoat highlights & soft contact shadows on ground y=0
+const ambientLight = new THREE.AmbientLight(0xfff6ee, 0.98);
 scene.add(ambientLight);
 
-const hemiLight = new THREE.HemisphereLight(0xfffaf4, 0xcab49e, 0.72);
+const hemiLight = new THREE.HemisphereLight(0xfffaf4, 0xd4beaa, 0.78);
 scene.add(hemiLight);
 
-const keyLight = new THREE.DirectionalLight(0xfff6ed, 2.15);
-keyLight.position.set(2.3, 4.4, 4.1);
+const keyLight = new THREE.DirectionalLight(0xfff6ed, 2.25);
+keyLight.position.set(1.8, 5.6, 2.5);
 keyLight.castShadow = true;
 keyLight.shadow.mapSize.width = 2048;
 keyLight.shadow.mapSize.height = 2048;
 keyLight.shadow.camera.near = 1.0;
 keyLight.shadow.camera.far = 14.0;
-keyLight.shadow.camera.left = -2.6;
-keyLight.shadow.camera.right = 2.6;
-keyLight.shadow.camera.top = 2.6;
-keyLight.shadow.camera.bottom = -2.6;
+keyLight.shadow.camera.left = -3.0;
+keyLight.shadow.camera.right = 3.0;
+keyLight.shadow.camera.top = 3.0;
+keyLight.shadow.camera.bottom = -3.0;
 keyLight.shadow.bias = -0.00035;
 keyLight.shadow.normalBias = 0.012;
 scene.add(keyLight);
 
-const fillLight = new THREE.DirectionalLight(0xeef5ff, 0.68);
-fillLight.position.set(-3.2, 2.6, 2.8);
+const fillLight = new THREE.DirectionalLight(0xeef5ff, 0.65);
+fillLight.position.set(-3.0, 3.2, 2.4);
 scene.add(fillLight);
 
-const rimLight = new THREE.SpotLight(0xffe7cf, 1.5, 14, Math.PI / 4, 0.55, 1.1);
-rimLight.position.set(0.0, 3.8, -2.9);
+const rimLight = new THREE.SpotLight(0xffe7cf, 1.25, 14, Math.PI / 4, 0.55, 1.1);
+rimLight.position.set(0.0, 4.2, -3.2);
 scene.add(rimLight);
 
-// Grounded studio surface & soft shadow catcher directly under the book
-const FLOOR_Y = -COVER_HEIGHT * 0.5 - 0.14;
+// Stationary invisible ground shadow catcher at y = 0 (never slides or spins in 3D space)
 const shadowPlaneGeo = new THREE.PlaneGeometry(36, 36);
 shadowPlaneGeo.rotateX(-Math.PI / 2);
 const shadowPlaneMat = new THREE.ShadowMaterial({
@@ -89,296 +88,47 @@ const shadowPlaneMat = new THREE.ShadowMaterial({
   opacity: 0.24,
 });
 const shadowPlane = new THREE.Mesh(shadowPlaneGeo, shadowPlaneMat);
-shadowPlane.position.y = FLOOR_Y;
+shadowPlane.position.y = 0;
 shadowPlane.receiveShadow = true;
 scene.add(shadowPlane);
 
-const deskRingGeo = new THREE.CircleGeometry(2.75, 64);
-deskRingGeo.rotateX(-Math.PI / 2);
-const deskRingMat = new THREE.MeshStandardMaterial({
-  color: 0xdcc6af,
-  roughness: 0.88,
-  metalness: 0.0,
-  transparent: true,
-  opacity: 0.30,
-});
-const deskRing = new THREE.Mesh(deskRingGeo, deskRingMat);
-deskRing.position.y = FLOOR_Y - 0.004;
-deskRing.receiveShadow = true;
-scene.add(deskRing);
-deskRing.visible = false;
+// Seamless consistent studio backdrop across all view presets
+const STUDIO_BG = 'radial-gradient(circle at 50% 42%, #fbf2e8 0%, #f1e1d0 66%, #e3ceba 100%)';
+document.documentElement.style.background = STUDIO_BG;
+document.body.style.background = STUDIO_BG;
 
-// Procedural sunlit warm oak surface for Desk presets
-const woodCanvas = document.createElement('canvas');
-woodCanvas.width = 1024;
-woodCanvas.height = 1024;
-const woodCtx = woodCanvas.getContext('2d');
-const woodGradient = woodCtx.createLinearGradient(0, 0, 1024, 1024);
-woodGradient.addColorStop(0, '#a4704b');
-woodGradient.addColorStop(0.45, '#7c4e33');
-woodGradient.addColorStop(1, '#b68058');
-woodCtx.fillStyle = woodGradient;
-woodCtx.fillRect(0, 0, 1024, 1024);
-for (let i = 0; i < 320; i++) {
-  const y = (i / 320) * 1024;
-  woodCtx.strokeStyle = i % 5 === 0 ? 'rgba(46,24,12,0.22)' : 'rgba(244,198,150,0.11)';
-  woodCtx.lineWidth = i % 7 === 0 ? 3.0 : 1.1;
-  woodCtx.beginPath();
-  woodCtx.moveTo(0, y);
-  woodCtx.bezierCurveTo(280, y - 8 + Math.sin(i * 0.7) * 8, 720, y + 8, 1024, y - 3);
-  woodCtx.stroke();
-}
-const woodTexture = new THREE.CanvasTexture(woodCanvas);
-woodTexture.wrapS = THREE.RepeatWrapping;
-woodTexture.wrapT = THREE.RepeatWrapping;
-woodTexture.repeat.set(6, 6);
-woodTexture.colorSpace = THREE.SRGBColorSpace;
-const deskSurfaceGeo = new THREE.PlaneGeometry(40, 40);
-deskSurfaceGeo.rotateX(-Math.PI / 2);
-const deskSurface = new THREE.Mesh(
-  deskSurfaceGeo,
-  new THREE.MeshStandardMaterial({
-    map: woodTexture,
-    color: 0xffffff,
-    roughness: 0.74,
-    metalness: 0.02,
-  })
-);
-deskSurface.position.y = FLOOR_Y - 0.012;
-deskSurface.receiveShadow = true;
-deskSurface.visible = false;
-scene.add(deskSurface);
-
-// Diagonal warm sunlight window-beam overlay for Sunlit Desk & Sunlit Held presets
-const sunbeamCanvas = document.createElement('canvas');
-sunbeamCanvas.width = 512;
-sunbeamCanvas.height = 512;
-const sunCtx = sunbeamCanvas.getContext('2d');
-sunCtx.fillStyle = '#cfc5b6';
-sunCtx.fillRect(0, 0, 512, 512);
-const beamGrad = sunCtx.createLinearGradient(0, 512, 512, 0);
-beamGrad.addColorStop(0.0, '#cfc5b6');
-beamGrad.addColorStop(0.24, '#d3c9ba');
-beamGrad.addColorStop(0.32, '#f8f0e2');
-beamGrad.addColorStop(0.68, '#faf2e5');
-beamGrad.addColorStop(0.78, '#d4cab9');
-beamGrad.addColorStop(1.0, '#c8beb0');
-sunCtx.fillStyle = beamGrad;
-sunCtx.fillRect(0, 0, 512, 512);
-const sunbeamTex = new THREE.CanvasTexture(sunbeamCanvas);
-sunbeamTex.colorSpace = THREE.SRGBColorSpace;
-const sunlitFloorGeo = new THREE.PlaneGeometry(36, 36);
-sunlitFloorGeo.rotateX(-Math.PI / 2);
-const sunlitFloor = new THREE.Mesh(
-  sunlitFloorGeo,
-  new THREE.MeshStandardMaterial({
-    map: sunbeamTex,
-    roughness: 0.92,
-    metalness: 0.0,
-  })
-);
-sunlitFloor.position.y = FLOOR_Y - 0.015;
-sunlitFloor.receiveShadow = true;
-sunlitFloor.visible = false;
-scene.add(sunlitFloor);
-
-// Subtle sunlit desk window-streak highlight
-const deskSunCanvas = document.createElement('canvas');
-deskSunCanvas.width = 512;
-deskSunCanvas.height = 512;
-const dsCtx = deskSunCanvas.getContext('2d');
-dsCtx.clearRect(0, 0, 512, 512);
-const dsGrad = dsCtx.createLinearGradient(0, 0, 512, 512);
-dsGrad.addColorStop(0.0, 'rgba(255,235,195,0.0)');
-dsGrad.addColorStop(0.28, 'rgba(255,235,195,0.22)');
-dsGrad.addColorStop(0.45, 'rgba(255,235,195,0.04)');
-dsGrad.addColorStop(0.60, 'rgba(255,235,195,0.20)');
-dsGrad.addColorStop(0.85, 'rgba(255,235,195,0.0)');
-dsCtx.fillStyle = dsGrad;
-dsCtx.fillRect(0, 0, 512, 512);
-const deskSunTex = new THREE.CanvasTexture(deskSunCanvas);
-deskSunTex.colorSpace = THREE.SRGBColorSpace;
-const deskSunGeo = new THREE.PlaneGeometry(14, 14);
-deskSunGeo.rotateX(-Math.PI / 2);
-const deskSunOverlay = new THREE.Mesh(
-  deskSunGeo,
-  new THREE.MeshBasicMaterial({
-    map: deskSunTex,
-    transparent: true,
-    depthWrite: false,
-  })
-);
-deskSunOverlay.position.set(0, FLOOR_Y - 0.008, -0.8);
-deskSunOverlay.visible = false;
-scene.add(deskSunOverlay);
-
-// 3D Desk Props (stacked hardcover books, reading glasses, espresso cup) for SUNLIT_DESK
-const deskPropsGroup = new THREE.Group();
-deskPropsGroup.position.y = FLOOR_Y;
-deskPropsGroup.visible = false;
-scene.add(deskPropsGroup);
-
-function buildDeskProps() {
-  // 1. Stack of 2 closed hardcover photo albums in the background
-  const stackGroup = new THREE.Group();
-  stackGroup.position.set(-0.08, 0, -1.82);
-
-  const bottomCoverMat = new THREE.MeshStandardMaterial({ color: 0xc8c2b6, roughness: 0.72, metalness: 0.02 });
-  const topCoverMat = new THREE.MeshStandardMaterial({ color: 0xa5bbb4, roughness: 0.70, metalness: 0.02 });
-  const stackPaperMat = new THREE.MeshStandardMaterial({ color: 0xf6f0e4, roughness: 0.85 });
-  const foilMat = new THREE.MeshStandardMaterial({ color: 0x5d6e68, roughness: 0.4, metalness: 0.25 });
-
-  // Bottom book
-  const b1Cover = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.13, 1.28), bottomCoverMat);
-  b1Cover.position.y = 0.065;
-  b1Cover.castShadow = true;
-  b1Cover.receiveShadow = true;
-  stackGroup.add(b1Cover);
-  const b1Paper = new THREE.Mesh(new THREE.BoxGeometry(1.73, 0.095, 1.23), stackPaperMat);
-  b1Paper.position.set(0.025, 0.065, 0);
-  stackGroup.add(b1Paper);
-
-  // Top book (sage linen)
-  const topBook = new THREE.Group();
-  topBook.position.set(0.04, 0.13, 0.03);
-  topBook.rotation.y = 0.045;
-  const b2Cover = new THREE.Mesh(new THREE.BoxGeometry(1.66, 0.115, 1.18), topCoverMat);
-  b2Cover.position.y = 0.0575;
-  b2Cover.castShadow = true;
-  b2Cover.receiveShadow = true;
-  topBook.add(b2Cover);
-  const b2Paper = new THREE.Mesh(new THREE.BoxGeometry(1.61, 0.082, 1.13), stackPaperMat);
-  b2Paper.position.set(0.025, 0.0575, 0);
-  topBook.add(b2Paper);
-  const b2TitleBar = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.004, 0.06), foilMat);
-  b2TitleBar.position.set(0, 0.116, -0.08);
-  topBook.add(b2TitleBar);
-  const b2SubBar = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.004, 0.045), foilMat);
-  b2SubBar.position.set(0, 0.116, 0.01);
-  topBook.add(b2SubBar);
-  stackGroup.add(topBook);
-  deskPropsGroup.add(stackGroup);
-
-  // 2. Reading glasses on the left side of the desk
-  const glassesGroup = new THREE.Group();
-  glassesGroup.position.set(-1.75, 0.022, -1.08);
-  glassesGroup.rotation.y = 0.42;
-  const frameMat = new THREE.MeshStandardMaterial({ color: 0x261a14, roughness: 0.32, metalness: 0.15 });
-  const lensMat = new THREE.MeshPhysicalMaterial({
-    color: 0xffffff,
-    roughness: 0.06,
-    transparent: true,
-    opacity: 0.25,
-    clearcoat: 1.0,
-  });
-
-  const leftRim = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.015, 10, 28), frameMat);
-  leftRim.rotation.x = Math.PI / 2;
-  leftRim.position.x = -0.14;
-  leftRim.castShadow = true;
-  glassesGroup.add(leftRim);
-
-  const rightRim = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.015, 10, 28), frameMat);
-  rightRim.rotation.x = Math.PI / 2;
-  rightRim.position.x = 0.14;
-  rightRim.castShadow = true;
-  glassesGroup.add(rightRim);
-
-  const leftLens = new THREE.Mesh(new THREE.CircleGeometry(0.10, 24), lensMat);
-  leftLens.rotation.x = -Math.PI / 2;
-  leftLens.position.set(-0.14, 0.002, 0);
-  glassesGroup.add(leftLens);
-
-  const rightLens = new THREE.Mesh(new THREE.CircleGeometry(0.10, 24), lensMat);
-  rightLens.rotation.x = -Math.PI / 2;
-  rightLens.position.set(0.14, 0.002, 0);
-  glassesGroup.add(rightLens);
-
-  const bridge = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 0.075, 8), frameMat);
-  bridge.rotation.z = Math.PI / 2;
-  glassesGroup.add(bridge);
-
-  const armGeo = new THREE.CylinderGeometry(0.009, 0.007, 0.42, 8);
-  armGeo.rotateX(Math.PI / 2);
-  const leftArm = new THREE.Mesh(armGeo, frameMat);
-  leftArm.position.set(-0.24, 0, -0.21);
-  leftArm.rotation.y = 0.16;
-  leftArm.castShadow = true;
-  glassesGroup.add(leftArm);
-
-  const rightArm = new THREE.Mesh(armGeo, frameMat);
-  rightArm.position.set(0.24, 0, -0.21);
-  rightArm.rotation.y = -0.16;
-  rightArm.castShadow = true;
-  glassesGroup.add(rightArm);
-  deskPropsGroup.add(glassesGroup);
-
-  // 3. White ceramic coffee cup on the right side of the desk
-  const cupGroup = new THREE.Group();
-  cupGroup.position.set(1.82, 0, -0.96);
-  const ceramicMat = new THREE.MeshPhysicalMaterial({
-    color: 0xf7f3ec,
-    roughness: 0.22,
-    clearcoat: 0.7,
-    clearcoatRoughness: 0.15,
-  });
-  const coffeeMat = new THREE.MeshPhysicalMaterial({
-    color: 0x26140c,
-    roughness: 0.10,
-    clearcoat: 0.9,
-  });
-
-  const cupBody = new THREE.Mesh(new THREE.CylinderGeometry(0.165, 0.122, 0.24, 30), ceramicMat);
-  cupBody.position.y = 0.12;
-  cupBody.castShadow = true;
-  cupBody.receiveShadow = true;
-  cupGroup.add(cupBody);
-
-  const coffeeDisc = new THREE.Mesh(new THREE.CircleGeometry(0.146, 26), coffeeMat);
-  coffeeDisc.rotation.x = -Math.PI / 2;
-  coffeeDisc.position.y = 0.241;
-  cupGroup.add(coffeeDisc);
-
-  const cupHandle = new THREE.Mesh(new THREE.TorusGeometry(0.068, 0.017, 10, 22, Math.PI * 1.18), ceramicMat);
-  cupHandle.rotation.z = -Math.PI * 0.58;
-  cupHandle.position.set(0.155, 0.125, 0);
-  cupHandle.castShadow = true;
-  cupGroup.add(cupHandle);
-  deskPropsGroup.add(cupGroup);
-}
-buildDeskProps();
-
-// OrbitControls for 3D camera rotation, tilt, and zoom
+// OrbitControls for 3D camera rotation, top-down tilt, and zoom around grounded book
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 controls.dampingFactor = 0.07;
 controls.enablePan = false;
-controls.minPolarAngle = 0.12;
-controls.maxPolarAngle = Math.PI * 0.48;
-controls.target.set(0, -0.03, 0);
+controls.minPolarAngle = 0.06;
+controls.maxPolarAngle = Math.PI * 0.44;
+controls.target.set(0, 0.02, 0.04);
 
-function getBaseCameraDistance() {
+function getBaseCameraDistance(pitchDeg = 58) {
   const w = Math.max(window.innerWidth, 1);
   const h = Math.max(window.innerHeight, 1);
   const aspect = w / h;
-  camera.fov = aspect < 0.85 ? 46 : 40;
+  camera.fov = aspect < 0.85 ? 44 : 38;
   camera.aspect = aspect;
   camera.updateProjectionMatrix();
 
   const tanHalfV = Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5));
   const tanHalfH = tanHalfV * aspect;
 
-  // Open hardcover span is ~2.74; fit 3.16 horizontally so full left & right pages never clip
-  const targetSpanX = aspect < 0.85 ? 3.14 : 3.35;
-  const targetSpanY = 2.38;
+  const pitchRad = THREE.MathUtils.degToRad(THREE.MathUtils.clamp(pitchDeg, 12, 86));
+  const targetSpanX = aspect < 0.85 ? 2.98 : 3.22;
+  const apparentZ = PAGE_HEIGHT * Math.sin(pitchRad) + 0.34 * Math.cos(pitchRad);
+  const targetSpanY = Math.max(1.45, apparentZ * 1.24);
 
   const distForWidth = (targetSpanX * 0.5) / Math.max(tanHalfH, 0.05);
   const distForHeight = (targetSpanY * 0.5) / Math.max(tanHalfV, 0.05);
-  return Math.max(distForWidth, distForHeight, 3.7);
+  return Math.max(distForWidth, distForHeight, 3.2);
 }
 
 function applyCameraSpherical(yawDeg, pitchDeg, distance) {
-  const phi = THREE.MathUtils.degToRad(Math.max(8, Math.min(84, 90 - pitchDeg)));
+  const phi = THREE.MathUtils.degToRad(Math.max(4, Math.min(82, 90 - pitchDeg)));
   const theta = THREE.MathUtils.degToRad(yawDeg);
   const sph = new THREE.Spherical(distance, phi, theta);
   const pos = new THREE.Vector3().setFromSpherical(sph).add(controls.target);
@@ -387,11 +137,11 @@ function applyCameraSpherical(yawDeg, pitchDeg, distance) {
 }
 
 function updateResponsiveFraming(resetPosition = false) {
-  const baseDist = getBaseCameraDistance();
-  controls.minDistance = Math.max(1.9, baseDist * 0.42);
+  const baseDist = getBaseCameraDistance(activePitchDeg);
+  controls.minDistance = Math.max(1.7, baseDist * 0.45);
   controls.maxDistance = Math.max(8.5, baseDist * 1.85);
   if (resetPosition) {
-    applyCameraSpherical(-8, 28, baseDist);
+    applyCameraSpherical(0, 58, baseDist / 1.06);
   } else {
     const offset = camera.position.clone().sub(controls.target);
     const clampedLen = THREE.MathUtils.clamp(offset.length(), controls.minDistance, controls.maxDistance);
@@ -401,165 +151,47 @@ function updateResponsiveFraming(resetPosition = false) {
   }
 }
 
-updateResponsiveFraming(true);
-
-// Root group for gentle studio presentation tilt + book assembly
+// Root stage resting flat on the ground plane y = 0
 const bookStageGroup = new THREE.Group();
-bookStageGroup.rotation.x = -0.06;
 scene.add(bookStageGroup);
 
+// Lie open book flat on the table/ground (XZ plane), back cover & spine flush above y = 0
 const bookPivotGroup = new THREE.Group();
+bookPivotGroup.rotation.x = -Math.PI / 2;
+bookPivotGroup.position.y = COVER_DEPTH * 0.5 + 0.014;
 bookStageGroup.add(bookPivotGroup);
 
-// Minimalist sculpted hands gripping ONLY outer hardcover rims for SUNLIT_HANDHELD
-const handsGroup = new THREE.Group();
-handsGroup.visible = false;
-bookPivotGroup.add(handsGroup);
-
-function buildReaderHands() {
-  const skinMat = new THREE.MeshStandardMaterial({
-    color: 0xdcb090,
-    roughness: 0.60,
-    metalness: 0.0,
-  });
-
-  function makeHand(sideSign, yOffset) {
-    const hand = new THREE.Group();
-    // Place strictly at outer cover rim so photo pages stay 100% unobstructed
-    hand.position.set(sideSign * (COVER_WIDTH + 0.015), yOffset, 0.015);
-
-    const thumb = new THREE.Mesh(new THREE.CapsuleGeometry(0.044, 0.145, 8, 16), skinMat);
-    thumb.position.set(-sideSign * 0.032, 0.08, 0.065);
-    thumb.rotation.z = sideSign * 0.24;
-    thumb.rotation.x = -0.18;
-    thumb.castShadow = true;
-    thumb.receiveShadow = true;
-    hand.add(thumb);
-
-    const palmEdge = new THREE.Mesh(new THREE.CapsuleGeometry(0.065, 0.22, 8, 16), skinMat);
-    palmEdge.position.set(sideSign * 0.048, -0.07, -0.035);
-    palmEdge.rotation.z = -sideSign * 0.14;
-    palmEdge.castShadow = true;
-    palmEdge.receiveShadow = true;
-    hand.add(palmEdge);
-
-    for (let f = 0; f < 3; f++) {
-      const finger = new THREE.Mesh(new THREE.CapsuleGeometry(0.034, 0.12, 6, 12), skinMat);
-      finger.position.set(-sideSign * 0.02, -0.03 - f * 0.072, -0.055);
-      finger.rotation.z = sideSign * 1.32;
-      finger.castShadow = true;
-      hand.add(finger);
-    }
-    return hand;
-  }
-
-  handsGroup.add(makeHand(-1, -0.44));
-  handsGroup.add(makeHand(1, 0.10));
-}
-buildReaderHands();
-
-let viewPresetLiftY = 0.045;
+let activePitchDeg = 58;
 let currentFanSpread = 0.0;
-let activeShowHands = false;
 
 const viewPresets = {
-  STUDIO_FAN: {
-    yaw: 0, pitch: 20, zoom: 1.08, lift: 0.01,
-    rotation: [-0.03, 0, 0],
-    background: 'radial-gradient(circle at 50% 42%, #fdf0e6 0%, #f5dfd0 64%, #ebd0bd 100%)',
-    ambient: 0.98, hemisphere: 0.78, key: 2.25, fill: 0.68, rim: 1.65,
-    exposure: 1.09, shadow: 0.28, table: false, showDeskProps: false,
-    showSunlitFloor: false, showHands: false, fanSpread: 1.0,
-    keyColor: 0xfff5ec, fillColor: 0xf4f7ff,
-    keyPos: [1.8, 4.2, 4.3]
-  },
-  SUNLIT_DESK: {
-    yaw: -20, pitch: 34, zoom: 0.90, lift: -0.075,
-    rotation: [-0.03, 0.10, 0],
-    background: 'linear-gradient(155deg, #533626 0%, #865c40 52%, #3d281d 100%)',
-    ambient: 0.86, hemisphere: 0.66, key: 2.45, fill: 0.45, rim: 1.30,
-    exposure: 1.05, shadow: 0.34, table: true, showDeskProps: true,
-    showSunlitFloor: false, showHands: false, fanSpread: 0.12,
-    keyColor: 0xffdca4, fillColor: 0xffe8d2,
-    keyPos: [-2.8, 4.6, 2.8]
-  },
-  SUNLIT_HANDHELD: {
-    yaw: -2, pitch: 52, zoom: 1.14, lift: 0.06,
-    rotation: [-0.18, 0.02, 0.05],
-    background: 'linear-gradient(135deg, #cfc5b6 0%, #f7efe2 48%, #c9bfb0 100%)',
-    ambient: 1.04, hemisphere: 0.84, key: 2.55, fill: 0.72, rim: 1.15,
-    exposure: 1.12, shadow: 0.30, table: false, showDeskProps: false,
-    showSunlitFloor: true, showHands: true, fanSpread: 0.18,
-    keyColor: 0xfff0d6, fillColor: 0xeef3ff,
-    keyPos: [2.8, 4.8, 2.2]
-  },
-  FLOATING_STUDIO: {
-    yaw: -10, pitch: 30, zoom: 1.0, lift: 0.045,
-    rotation: [-0.045, 0, 0],
-    background: 'radial-gradient(circle at 50% 38%, #fff1e7 0%, #f5dfd1 65%, #e9cdbb 100%)',
-    ambient: 0.96, hemisphere: 0.76, key: 2.25, fill: 0.62, rim: 1.55,
-    exposure: 1.08, shadow: 0.26, table: false, showDeskProps: false,
-    showSunlitFloor: false, showHands: false, fanSpread: 0.0,
-    keyColor: 0xfff4e9, fillColor: 0xf1f5ff,
-    keyPos: [2.3, 4.4, 4.1]
-  },
-  HANDHELD_READING: {
-    yaw: -13, pitch: 43, zoom: 1.13, lift: 0.015,
-    rotation: [-0.025, 0, 0.012],
-    background: 'radial-gradient(circle at 48% 34%, #f4f3ed 0%, #e4e4df 65%, #cfcfc9 100%)',
-    ambient: 1.08, hemisphere: 0.90, key: 2.0, fill: 0.86, rim: 1.0,
-    exposure: 1.12, shadow: 0.20, table: false, showDeskProps: false,
-    showSunlitFloor: false, showHands: false, fanSpread: 0.0,
-    keyColor: 0xfff9ee, fillColor: 0xe5efff,
-    keyPos: [2.3, 4.4, 4.1]
-  },
-  WARM_DESK: {
-    yaw: -24, pitch: 27, zoom: 0.86, lift: -0.085,
-    rotation: [-0.115, 0, -0.012],
-    background: 'linear-gradient(145deg, #4a3024 0%, #79543c 52%, #3b291f 100%)',
-    ambient: 0.82, hemisphere: 0.62, key: 2.35, fill: 0.42, rim: 1.25,
-    exposure: 1.02, shadow: 0.32, table: true, showDeskProps: false,
-    showSunlitFloor: false, showHands: false, fanSpread: 0.0,
-    keyColor: 0xffd39b, fillColor: 0xffe7cf,
-    keyPos: [2.3, 4.4, 4.1]
-  }
+  HUMAN_READ: { yaw: 0, pitch: 58, zoom: 1.06, fanSpread: 0.0 },
+  TOP_READ: { yaw: 0, pitch: 78, zoom: 1.04, fanSpread: 0.0 },
+  STUDIO_FAN: { yaw: 0, pitch: 24, zoom: 1.06, fanSpread: 1.0 },
+  HERO: { yaw: 0, pitch: 22, zoom: 1.04, fanSpread: 0.0 },
+  DESK_3_4: { yaw: -18, pitch: 38, zoom: 0.98, fanSpread: 0.0 },
+  CLOSE_UP: { yaw: -3, pitch: 54, zoom: 1.24, fanSpread: 0.12 },
+  // Compatibility aliases (camera & fan only — never alter background or lighting colors)
+  FLOATING_STUDIO: { yaw: 0, pitch: 58, zoom: 1.06, fanSpread: 0.0 },
+  HANDHELD_READING: { yaw: -3, pitch: 54, zoom: 1.22, fanSpread: 0.12 },
+  WARM_DESK: { yaw: -18, pitch: 38, zoom: 0.98, fanSpread: 0.0 },
+  SUNLIT_DESK: { yaw: -18, pitch: 36, zoom: 0.98, fanSpread: 0.08 },
+  SUNLIT_HANDHELD: { yaw: -2, pitch: 58, zoom: 1.12, fanSpread: 0.12 },
 };
 
 function applyViewPreset(name) {
-  const preset = viewPresets[name] || viewPresets.FLOATING_STUDIO;
-  viewPresetLiftY = preset.lift;
+  const preset = viewPresets[name] || viewPresets.HUMAN_READ;
+  activePitchDeg = preset.pitch;
   currentFanSpread = preset.fanSpread || 0.0;
-  activeShowHands = Boolean(preset.showHands);
-  bookStageGroup.rotation.set(...preset.rotation);
-  bookStageGroup.position.y = viewPresetLiftY;
-  deskSurface.visible = Boolean(preset.table);
-  deskSunOverlay.visible = Boolean(preset.showDeskProps);
-  deskPropsGroup.visible = Boolean(preset.showDeskProps);
-  sunlitFloor.visible = Boolean(preset.showSunlitFloor);
-  deskRing.visible = false;
-  shadowPlaneMat.opacity = preset.shadow;
-  ambientLight.intensity = preset.ambient;
-  hemiLight.intensity = preset.hemisphere;
-  keyLight.intensity = preset.key;
-  keyLight.color.setHex(preset.keyColor);
-  if (preset.keyPos) {
-    keyLight.position.set(...preset.keyPos);
-  }
-  fillLight.intensity = preset.fill;
-  fillLight.color.setHex(preset.fillColor);
-  rimLight.intensity = preset.rim;
-  renderer.toneMappingExposure = preset.exposure;
-  document.documentElement.style.background = preset.background;
-  document.body.style.background = preset.background;
-  const baseDist = getBaseCameraDistance();
+  const baseDist = getBaseCameraDistance(preset.pitch);
   applyCameraSpherical(preset.yaw, preset.pitch, baseDist / preset.zoom);
-  controls.minDistance = Math.max(1.9, baseDist * 0.42);
+  controls.minDistance = Math.max(1.7, baseDist * 0.45);
   controls.maxDistance = Math.max(8.5, baseDist * 1.85);
   controls.update();
 }
 
 let spineMesh = null;
-applyViewPreset('FLOATING_STUDIO');
+applyViewPreset('HUMAN_READ');
 
 // Texture cache & loader
 const textureLoader = new THREE.TextureLoader();
@@ -1341,11 +973,7 @@ function animate() {
     }
   }
 
-  // Grounded gentle studio presentation breathing + automatic spine centering (closed vs open)
-  const floatAmp = (deskSurface.visible || sunlitFloor.visible) ? 0.002 : 0.009;
-  bookStageGroup.position.y = viewPresetLiftY + Math.sin(elapsed * 1.0) * floatAmp;
-  const isBookCurrentlyOpen = delayedPage > 0 && delayedPage < sheets.length;
-  handsGroup.visible = activeShowHands && isBookCurrentlyOpen;
+  // Keep book firmly grounded flat on y = 0; only center horizontally when opening/closing
   const centerShiftX =
     delayedPage === 0
       ? -COVER_WIDTH * 0.5
@@ -1412,7 +1040,9 @@ window.MemoryBook3D = {
     setControlsOrbit(enabled);
   },
   setCameraPreset(yawDeg, pitchDeg, zoom = 1.0) {
-    const baseDist = getBaseCameraDistance();
+    activePitchDeg = pitchDeg;
+    currentFanSpread = 0.0;
+    const baseDist = getBaseCameraDistance(pitchDeg);
     const clampedZoom = THREE.MathUtils.clamp(zoom || 1.0, 0.55, 2.2);
     applyCameraSpherical(yawDeg, pitchDeg, baseDist / clampedZoom);
   },

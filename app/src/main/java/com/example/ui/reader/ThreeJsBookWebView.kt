@@ -91,7 +91,12 @@ class ThreeJsBookController(context: Context) {
 
     fun setViewPreset(preset: String) {
         val safePreset = when (preset) {
+            "HUMAN_READ",
+            "TOP_READ",
             "STUDIO_FAN",
+            "HERO",
+            "DESK_3_4",
+            "CLOSE_UP",
             "SUNLIT_DESK",
             "SUNLIT_HANDHELD",
             "FLOATING_STUDIO",

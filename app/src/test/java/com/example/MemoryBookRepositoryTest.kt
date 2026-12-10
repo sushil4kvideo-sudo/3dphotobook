@@ -275,4 +275,34 @@ class MemoryBookRepositoryTest {
             )
         }
     }
+
+    @Test
+    fun googlePhotosCreatesAndDeduplicatesCategoryBooks() = runTest {
+        val repo = MemoryBookRepository(FakeMemoryBookDao())
+        val baseTime = 1735689600000L
+        val gPhotos = (1..42).map { idx ->
+            PhotoEntity(
+                storagePath = "/tmp/gphotos_$idx.jpg",
+                originalUri = "gphotos://media_$idx",
+                displayName = "IMG_$idx.jpg",
+                takenTimestamp = baseTime + idx * 1000L,
+                year = 2025,
+                locationName = "Google Photos",
+                aspectRatio = 1.5f
+            )
+        }
+
+        val firstImport = repo.organizeDevicePhotosIntoCategoryBooks(gPhotos)
+        assertEquals(42, firstImport.importedPhotoCount)
+        assertEquals(1, firstImport.affectedBookCount)
+
+        val secondImport = repo.organizeDevicePhotosIntoCategoryBooks(gPhotos)
+        assertEquals(0, secondImport.importedPhotoCount)
+        assertEquals(0, secondImport.affectedBookCount)
+
+        val books = repo.booksWithPages.first()
+        assertEquals(1, books.size)
+        assertEquals("GOOGLE PHOTOS", books.single().book.title)
+        assertEquals(42, books.single().totalPhotos)
+    }
 }

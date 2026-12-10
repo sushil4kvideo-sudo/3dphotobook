@@ -140,7 +140,7 @@ fun BookReaderScreen(
     var isBookmarked by remember { mutableStateOf(false) }
     var showMoreActions by remember { mutableStateOf(false) }
     var showQuickPresets by remember { mutableStateOf(false) }
-    var activePresetKey by remember { mutableStateOf("FLOATING_STUDIO") }
+    var activePresetKey by remember { mutableStateOf("HUMAN_READ") }
     var fullScreenViewerPhotos by remember { mutableStateOf<List<PhotoEntity>>(emptyList()) }
     var fullScreenViewerIndex by remember { mutableIntStateOf(0) }
 
@@ -298,6 +298,30 @@ fun BookReaderScreen(
                                     onClick = { controller.adjustZoom(0.88f); showMoreActions = false }
                                 )
                                 DropdownMenuItem(
+                                    text = { Text("Human Reading View") },
+                                    onClick = {
+                                        activePresetKey = "HUMAN_READ"
+                                        controller.setViewPreset("HUMAN_READ")
+                                        showMoreActions = false
+                                    },
+                                    leadingIcon = { Icon(Icons.Rounded.WbSunny, contentDescription = null) },
+                                    trailingIcon = if (activePresetKey == "HUMAN_READ") {
+                                        { Icon(Icons.Rounded.Check, contentDescription = "Active") }
+                                    } else null
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Top-Down Table View") },
+                                    onClick = {
+                                        activePresetKey = "TOP_READ"
+                                        controller.setViewPreset("TOP_READ")
+                                        showMoreActions = false
+                                    },
+                                    leadingIcon = { Icon(Icons.Rounded.CameraAlt, contentDescription = null) },
+                                    trailingIcon = if (activePresetKey == "TOP_READ") {
+                                        { Icon(Icons.Rounded.Check, contentDescription = "Active") }
+                                    } else null
+                                )
+                                DropdownMenuItem(
                                     text = { Text("Studio Fan View") },
                                     onClick = {
                                         activePresetKey = "STUDIO_FAN"
@@ -310,95 +334,38 @@ fun BookReaderScreen(
                                     } else null
                                 )
                                 DropdownMenuItem(
-                                    text = { Text("Sunlit Desk View") },
+                                    text = { Text("Hero Eye-Level View") },
                                     onClick = {
-                                        activePresetKey = "SUNLIT_DESK"
-                                        controller.setViewPreset("SUNLIT_DESK")
-                                        showMoreActions = false
-                                    },
-                                    leadingIcon = { Icon(Icons.Rounded.LocalCafe, contentDescription = null) },
-                                    trailingIcon = if (activePresetKey == "SUNLIT_DESK") {
-                                        { Icon(Icons.Rounded.Check, contentDescription = "Active") }
-                                    } else null
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("Sunlit Held View") },
-                                    onClick = {
-                                        activePresetKey = "SUNLIT_HANDHELD"
-                                        controller.setViewPreset("SUNLIT_HANDHELD")
-                                        showMoreActions = false
-                                    },
-                                    leadingIcon = { Icon(Icons.Rounded.WbSunny, contentDescription = null) },
-                                    trailingIcon = if (activePresetKey == "SUNLIT_HANDHELD") {
-                                        { Icon(Icons.Rounded.Check, contentDescription = "Active") }
-                                    } else null
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("Floating Studio • Open Book") },
-                                    onClick = {
-                                        activePresetKey = "FLOATING_STUDIO"
-                                        controller.setViewPreset("FLOATING_STUDIO")
+                                        activePresetKey = "HERO"
+                                        controller.setViewPreset("HERO")
                                         showMoreActions = false
                                     },
                                     leadingIcon = { Icon(Icons.Rounded.ViewInAr, contentDescription = null) },
-                                    trailingIcon = if (activePresetKey == "FLOATING_STUDIO") {
-                                        { Icon(Icons.Rounded.Check, contentDescription = "Active") }
-                                    } else null
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("Handheld Reading • Close-up") },
-                                    onClick = {
-                                        activePresetKey = "HANDHELD_READING"
-                                        controller.setViewPreset("HANDHELD_READING")
-                                        showMoreActions = false
-                                    },
-                                    leadingIcon = { Icon(Icons.Rounded.CameraAlt, contentDescription = null) },
-                                    trailingIcon = if (activePresetKey == "HANDHELD_READING") {
-                                        { Icon(Icons.Rounded.Check, contentDescription = "Active") }
-                                    } else null
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("Warm Wooden Desk • Photo Book") },
-                                    onClick = {
-                                        activePresetKey = "WARM_DESK"
-                                        controller.setViewPreset("WARM_DESK")
-                                        showMoreActions = false
-                                    },
-                                    leadingIcon = { Icon(Icons.Rounded.CollectionsBookmark, contentDescription = null) },
-                                    trailingIcon = if (activePresetKey == "WARM_DESK") {
-                                        { Icon(Icons.Rounded.Check, contentDescription = "Active") }
-                                    } else null
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("3/4 Desk View") },
-                                    onClick = {
-                                        activePresetKey = "DESK_3_4"
-                                        controller.setCameraPreset(-14f, 32f, 1.0f)
-                                        showMoreActions = false
-                                    },
-                                    trailingIcon = if (activePresetKey == "DESK_3_4") {
-                                        { Icon(Icons.Rounded.Check, contentDescription = "Active") }
-                                    } else null
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("Hero View") },
-                                    onClick = {
-                                        activePresetKey = "HERO"
-                                        controller.setCameraPreset(0f, 22f, 1.08f)
-                                        showMoreActions = false
-                                    },
                                     trailingIcon = if (activePresetKey == "HERO") {
                                         { Icon(Icons.Rounded.Check, contentDescription = "Active") }
                                     } else null
                                 )
                                 DropdownMenuItem(
-                                    text = { Text("Top Read View") },
+                                    text = { Text("3/4 Angle View") },
                                     onClick = {
-                                        activePresetKey = "TOP_READ"
-                                        controller.setCameraPreset(0f, 66f, 1.15f)
+                                        activePresetKey = "DESK_3_4"
+                                        controller.setViewPreset("DESK_3_4")
                                         showMoreActions = false
                                     },
-                                    trailingIcon = if (activePresetKey == "TOP_READ") {
+                                    leadingIcon = { Icon(Icons.Rounded.CollectionsBookmark, contentDescription = null) },
+                                    trailingIcon = if (activePresetKey == "DESK_3_4") {
+                                        { Icon(Icons.Rounded.Check, contentDescription = "Active") }
+                                    } else null
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Close-up Read View") },
+                                    onClick = {
+                                        activePresetKey = "CLOSE_UP"
+                                        controller.setViewPreset("CLOSE_UP")
+                                        showMoreActions = false
+                                    },
+                                    leadingIcon = { Icon(Icons.Rounded.ZoomIn, contentDescription = null) },
+                                    trailingIcon = if (activePresetKey == "CLOSE_UP") {
                                         { Icon(Icons.Rounded.Check, contentDescription = "Active") }
                                     } else null
                                 )
@@ -423,20 +390,20 @@ fun BookReaderScreen(
                         contentPadding = PaddingValues(horizontal = 6.dp)
                     ) {
                         val presets = listOf(
-                            Triple("STUDIO_FAN", "Studio Fan", { controller.setViewPreset("STUDIO_FAN") }),
-                            Triple("SUNLIT_DESK", "Sunlit Desk", { controller.setViewPreset("SUNLIT_DESK") }),
-                            Triple("SUNLIT_HANDHELD", "Sunlit Held", { controller.setViewPreset("SUNLIT_HANDHELD") }),
-                            Triple("HERO", "Hero View", { controller.setCameraPreset(0f, 22f, 1.08f) }),
-                            Triple("TOP_READ", "Top Read", { controller.setCameraPreset(0f, 66f, 1.15f) }),
-                            Triple("DESK_3_4", "3/4 Desk", { controller.setCameraPreset(-14f, 32f, 1.0f) })
+                            "HUMAN_READ" to "Human Read",
+                            "TOP_READ" to "Top-Down",
+                            "STUDIO_FAN" to "Studio Fan",
+                            "HERO" to "Hero View",
+                            "DESK_3_4" to "3/4 Angle",
+                            "CLOSE_UP" to "Close-up"
                         )
-                        items(presets, key = { it.first }) { (key, label, action) ->
+                        items(presets, key = { it.first }) { (key, label) ->
                             AnglePresetChip(
                                 label = label,
                                 selected = activePresetKey == key,
                                 onClick = {
                                     activePresetKey = key
-                                    action()
+                                    controller.setViewPreset(key)
                                 }
                             )
                         }

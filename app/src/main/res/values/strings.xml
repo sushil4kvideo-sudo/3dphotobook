@@ -21,4 +21,9 @@
     <string name="organizer_missing_meta_hint">Some photos lack date or GPS metadata. Assign a year and place below.</string>
     <string name="cover_customize_title">Customize Hardcover &amp; Pages</string>
     <string name="hint_drag_corner">Drag page corner or tap edges to turn</string>
+    <string name="cloud_google_photos_title">Google Photos</string>
+    <string name="cloud_google_photos_desc">Link your Google account photos to pick backed-up memories and craft 3D photo books.</string>
+    <string name="cloud_link_google_photos">Link Google Photos</string>
+    <string name="cloud_import_google_photos">Create Books from Google Photos</string>
+    <string name="cloud_unlink_google_photos">Unlink</string>
 </resources>
